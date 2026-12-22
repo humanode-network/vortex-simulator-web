@@ -38,26 +38,22 @@ const ACTIVE_REASON_COPY: Record<
 > = {
   qualified_previous_era: {
     label: "Qualified",
-    detail:
-      "The previous era's accountable Pool and Chamber requirements were completed.",
+    detail: "You met both the Pool and Chamber targets in the previous era.",
     tone: "ok",
   },
   missed_pool_requirement: {
     label: "Pool requirement missed",
-    detail:
-      "The previous era ended below the required number of accountable Pool votes.",
+    detail: "You fell short of the Pool target in the previous era.",
     tone: "danger",
   },
   missed_chamber_requirement: {
     label: "Chamber requirement missed",
-    detail:
-      "The previous era ended below the required number of accountable Chamber votes.",
+    detail: "You fell short of the Chamber target in the previous era.",
     tone: "danger",
   },
   missed_pool_and_chamber_requirements: {
     label: "Both requirements missed",
-    detail:
-      "The previous era ended below both accountable voting requirements.",
+    detail: "You fell short of both targets in the previous era.",
     tone: "danger",
   },
   not_evaluated_yet: {
@@ -68,7 +64,7 @@ const ACTIVE_REASON_COPY: Record<
   no_accountable_opportunities: {
     label: "No accountable opportunities",
     detail:
-      "No eligible stage provided enough actionable time to create a requirement.",
+      "No eligible stage reached its exposure period in the previous era.",
     tone: "primary",
   },
 };
@@ -108,22 +104,61 @@ export function getActiveGovernorReasonCopy(reason: ActiveGovernorReasonDto) {
   return ACTIVE_REASON_COPY[reason];
 }
 
+type OpportunityTargets = Pick<
+  GovernorOpportunityAccountingDto,
+  "pool" | "chamber" | "onEraRoster"
+>;
+
+// A pending stage can raise its category target when it reaches exposure.
+// Always use the full category summary, even on a filtered ledger page.
+function targetMet(
+  item: GovernorOpportunityItemDto,
+  targets?: OpportunityTargets,
+) {
+  const category = item.stage === "pool" ? targets?.pool : targets?.chamber;
+  if (!category) return false;
+  const required = item.accountable
+    ? category.required
+    : Math.ceil((category.accountable + 1) / 3);
+  return category.completed >= required;
+}
+
 export function getGovernorOpportunityStateCopy(
   item: GovernorOpportunityItemDto,
+  targets?: OpportunityTargets,
 ): {
   label: string;
   detail: string;
   tone: GlassyStatusTone;
 } {
   const state = OPPORTUNITY_STATE_COPY[item.state];
+  if (item.state === "available" && item.votingClosed) {
+    return {
+      label: "Voting closed",
+      detail: "Voting has ended. The decision is awaiting finalization.",
+      tone: "neutral",
+    };
+  }
+  if (targets?.onEraRoster === false && item.state !== "excluded") {
+    return {
+      label: item.participated
+        ? "Vote recorded"
+        : item.state === "available"
+          ? "Optional vote"
+          : "Voting closed",
+      detail:
+        "You were outside this era’s opening roster. Your votes affect proposals without creating an activity requirement this era.",
+      tone: "neutral",
+    };
+  }
   if (item.state === "available") {
     if (item.participated) {
       return {
         ...state,
         label: "Action recorded",
         detail: item.canBecomeAccountable
-          ? "Your action is secured. It will count if this stage remains open through the exposure boundary."
-          : "Your action is secured, but this occurrence cannot become an obligation in the current era.",
+          ? "Your vote will count if this stage remains open through the exposure period."
+          : "Your vote was recorded. This stage cannot reach its exposure period before the era ends.",
         tone: "ok",
       };
     }
@@ -132,26 +167,41 @@ export function getGovernorOpportunityStateCopy(
         ...state,
         label: "Available, not counted",
         detail:
-          "This stage remains open, but there is not enough actionable time left for it to count in this era.",
+          "You can still vote. There is not enough actionable time left in this era for the stage to count toward Active status.",
         tone: "neutral",
+      };
+    }
+    if (targetMet(item, targets)) {
+      return {
+        label: "Optional vote",
+        detail:
+          "You have met this category’s current target. You can still vote on the proposal.",
+        tone: "ok",
       };
     }
     return {
       ...state,
-      label: item.accountable ? "Action required" : "Exposure building",
+      label: item.accountable ? "Counts toward target" : "Exposure building",
       detail: item.accountable
-        ? "This open stage now counts toward the era requirement."
-        : "This stage remains available but does not count until its exposure time is reached.",
+        ? "A vote here counts toward your target. You can choose any counted stage in this category."
+        : "You can vote now. The stage and your vote will count if it reaches its exposure period.",
       tone: item.accountable ? "warn" : state.tone,
     };
   }
   if (item.state === "completed") {
     return {
       ...state,
-      detail: "Your action is matched to this accountable occurrence.",
+      detail: "Your vote counted toward this category’s target.",
     };
   }
   if (item.state === "closed_unaccountable") {
+    if (item.participated) {
+      return {
+        ...state,
+        detail:
+          "Your ballot was recorded. The stage closed before the exposure period ended, so it added neither a requirement nor credit.",
+      };
+    }
     return {
       ...state,
       detail:
@@ -168,9 +218,17 @@ export function getGovernorOpportunityStateCopy(
         : "You were legally unable to act on this occurrence.",
     };
   }
+  if (targetMet(item, targets)) {
+    return {
+      label: "Closed without a vote",
+      detail: "You met this category’s current target through other votes.",
+      tone: "neutral",
+    };
+  }
   return {
     ...state,
-    detail: "The accountable stage ended without a matched action.",
+    detail:
+      "This stage counted toward your target and ended without your vote.",
   };
 }
 
@@ -214,11 +272,15 @@ export function formatExposurePeriod(seconds: number): string {
 
 export function isOutstandingGovernorOpportunity(
   item: GovernorOpportunityItemDto,
+  targets?: OpportunityTargets,
 ): boolean {
   return (
     item.state === "available" &&
+    targets?.onEraRoster !== false &&
+    !item.votingClosed &&
     !item.participated &&
-    (item.accountable || item.canBecomeAccountable)
+    (item.accountable || item.canBecomeAccountable) &&
+    !targetMet(item, targets)
   );
 }
 
@@ -241,13 +303,14 @@ export function mergeGovernorOpportunityPages(
 
 export function governorOpportunityToFeedItem(
   item: GovernorOpportunityItemDto,
+  targets?: OpportunityTargets,
 ): FeedItemDto {
-  const state = getGovernorOpportunityStateCopy(item);
-  const timing = item.accountable
-    ? "This occurrence is accountable while the stage remains open."
-    : !item.canBecomeAccountable
-      ? "You may still participate, but this occurrence cannot become an obligation in the current era."
-      : `It becomes accountable at ${formatDateTime(item.accountableAt)} if the stage is still open.`;
+  const state = getGovernorOpportunityStateCopy(item, targets);
+  const actionable = isOutstandingGovernorOpportunity(item, targets);
+  const timing =
+    actionable && !item.accountable
+      ? ` Exposure is due at ${formatDateTime(item.accountableAt)}.`
+      : "";
 
   return {
     id: `governor-opportunity:${item.occurrenceId}`,
@@ -257,8 +320,8 @@ export function governorOpportunityToFeedItem(
     ]),
     stage: item.stage,
     summaryPill: state.label,
-    summary: `${state.detail} ${timing}`,
-    actionable: true,
+    summary: `${state.detail}${timing}`,
+    actionable,
     ctaPrimary: "Open proposal",
     href: getProposalHrefForStage(item.proposalId, item.proposalStage),
     timestamp: item.openedAt,

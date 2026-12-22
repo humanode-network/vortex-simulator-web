@@ -602,12 +602,14 @@ export type GovernorOpportunityItemDto = {
   accountable: boolean;
   canBecomeAccountable: boolean;
   participated: boolean;
+  votingClosed?: boolean;
   openedAt: string;
   accountableAt: string;
   closedAt: string | null;
   exclusionReason: GovernorOpportunityExclusionReasonDto | null;
 };
 export type GovernorOpportunityAccountingDto = {
+  onEraRoster?: boolean;
   exposureSeconds: number;
   activeGovernorReason: ActiveGovernorReasonDto;
   pool: GovernorOpportunitySummaryDto;
@@ -668,6 +670,7 @@ export type ProposalStageDatumDto = {
 };
 export type ProposalStatDto = { label: string; value: string };
 export type ProposalListItemDto = {
+  poolGraceEndsAt?: string | null;
   id: string;
   title: string;
   meta: string;
@@ -920,6 +923,9 @@ export type PoolProposalPageDto = {
   milestones: string;
   upvotes: number;
   downvotes: number;
+  poolGraceStartedAt?: string | null;
+  poolGraceEndsAt?: string | null;
+  viewerVote?: "up" | "down" | null;
   attentionQuorum: number;
   activeGovernors: number;
   upvoteFloor: number;

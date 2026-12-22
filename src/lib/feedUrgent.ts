@@ -12,12 +12,11 @@ import {
 import { toGovernorAwareUrgentItems } from "./feedUi";
 import {
   governorOpportunityToFeedItem,
-  isOutstandingGovernorOpportunity,
+  mergeGovernorOpportunityPages,
 } from "./governorOpportunityUi";
 import type {
   FeedItemDto,
   GovernorOpportunityAccountingDto,
-  GovernorOpportunityItemDto,
 } from "@/types/api";
 
 const OPPORTUNITY_PAGE_SIZE = 50;
@@ -25,7 +24,7 @@ const OPPORTUNITY_PAGE_SIZE = 50;
 export type UrgentFeedContinuation = {
   events: FeedItemDto[];
   streams: Array<{ request: FeedQueryInput; cursor: string | null }>;
-  opportunities: GovernorOpportunityItemDto[];
+  accounting: GovernorOpportunityAccountingDto | null;
   opportunityOffset: number | null;
 };
 
@@ -94,7 +93,7 @@ export async function loadUrgentFeed(input: {
         request,
         cursor: responses[index].nextCursor ?? null,
       })),
-      opportunities: input.governorOpportunities?.items ?? [],
+      accounting: input.governorOpportunities,
       opportunityOffset: nextOpportunityOffset(input.governorOpportunities),
     };
   } else {
@@ -143,10 +142,10 @@ export async function loadUrgentFeed(input: {
       continuation = {
         events: [...previous.events, ...streams.flatMap((page) => page.items)],
         streams: streams.map((page) => page.stream),
-        opportunities: [
-          ...previous.opportunities,
-          ...(accounting?.items ?? []),
-        ],
+        accounting:
+          previous.accounting && accounting
+            ? mergeGovernorOpportunityPages(previous.accounting, accounting)
+            : (accounting ?? previous.accounting),
         opportunityOffset,
       };
     }
@@ -167,11 +166,14 @@ function urgentItems(
   continuation: UrgentFeedContinuation,
   input: { isGovernorActive: boolean; address?: string },
 ) {
+  const { accounting } = continuation;
   return toGovernorAwareUrgentItems({
     eventItems: continuation.events,
-    verifiedOpportunityItems: continuation.opportunities
-      .filter(isOutstandingGovernorOpportunity)
-      .map(governorOpportunityToFeedItem),
+    verifiedOpportunityItems: accounting
+      ? accounting.items.map((item) =>
+          governorOpportunityToFeedItem(item, accounting),
+        )
+      : [],
     isGovernorActive: input.isGovernorActive,
     viewerAddress: input.address,
     limit: Infinity,

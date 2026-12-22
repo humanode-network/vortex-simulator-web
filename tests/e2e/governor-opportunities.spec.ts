@@ -49,7 +49,7 @@ const opportunities = [
     state: "closed_unaccountable",
     accountable: false,
     canBecomeAccountable: false,
-    participated: false,
+    participated: true,
     openedAt: "2026-08-06T00:00:00.000Z",
     accountableAt: "2026-08-07T00:00:00.000Z",
     closedAt: "2026-08-06T02:00:00.000Z",
@@ -72,9 +72,26 @@ const opportunities = [
     closedAt: null,
     exclusionReason: "formation_team_member",
   },
+  {
+    occurrenceId: "another-policy:vote:2026-08-08",
+    proposalId: "another-policy",
+    proposalTitle: "Optional chamber decision",
+    chamberId: "general",
+    chamberTitle: "General",
+    proposalStage: "vote",
+    stage: "vote",
+    state: "available",
+    accountable: true,
+    canBecomeAccountable: true,
+    participated: false,
+    openedAt: "2026-08-08T00:00:00.000Z",
+    accountableAt: "2026-08-09T00:00:00.000Z",
+    closedAt: null,
+    exclusionReason: null,
+  },
 ] as const;
 
-function governanceResponse(url: URL) {
+function governanceResponse(url: URL, onEraRoster: boolean) {
   const stage = url.searchParams.get("opportunityStage");
   const state = url.searchParams.get("opportunityState");
   const filtered = opportunities.filter(
@@ -120,9 +137,12 @@ function governanceResponse(url: URL) {
     },
     opportunityAccounting: {
       exposureSeconds: 86_400,
-      activeGovernorReason: "missed_pool_requirement",
+      onEraRoster,
+      activeGovernorReason: onEraRoster
+        ? "qualified_previous_era"
+        : "not_evaluated_yet",
       pool: { raw: 2, accountable: 1, completed: 0, required: 1 },
-      chamber: { raw: 1, accountable: 1, completed: 1, required: 1 },
+      chamber: { raw: 2, accountable: 2, completed: 1, required: 1 },
       items: filtered,
       page: {
         offset: 0,
@@ -132,19 +152,22 @@ function governanceResponse(url: URL) {
         state: state || null,
       },
     },
-    rollup: {
-      era: 3,
-      rolledAt: "2026-08-01T00:00:00.000Z",
-      status: "Losing status",
-      requiredTotal: 2,
-      completedTotal: 1,
-      isActiveNextEra: false,
-      activeGovernorsNextEra: 4,
-    },
+    rollup: onEraRoster
+      ? {
+          era: 3,
+          rolledAt: "2026-08-01T00:00:00.000Z",
+          status: "Stable",
+          requiredTotal: 2,
+          completedTotal: 2,
+          isActiveNextEra: true,
+          activeGovernorsNextEra: 4,
+        }
+      : undefined,
   };
 }
 
-async function installFixtures(page: Page) {
+async function installFixtures(page: Page, onEraRoster = true) {
+  await page.clock.setFixedTime(new Date("2026-09-10T00:00:00.000Z"));
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/me") {
@@ -158,7 +181,7 @@ async function installFixtures(page: Page) {
       return;
     }
     if (url.pathname === "/api/my-governance") {
-      await route.fulfill({ json: governanceResponse(url) });
+      await route.fulfill({ json: governanceResponse(url, onEraRoster) });
       return;
     }
     if (url.pathname === "/api/feed") {
@@ -216,8 +239,10 @@ async function installFixtures(page: Page) {
           name: "Phase 94 Governor",
           humanNodeActive: true,
           governor: true,
-          governorActive: false,
-          activeGovernorReason: "missed_pool_requirement",
+          governorActive: onEraRoster,
+          activeGovernorReason: onEraRoster
+            ? "qualified_previous_era"
+            : "not_evaluated_yet",
           heroStats: [],
           quickDetails: [],
           proofSections: {},
@@ -244,15 +269,34 @@ test("Governor opportunity accounting is explainable and server-filtered", async
     page.getByText("Pool votes this era", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("Pool requirement missed", { exact: true }),
+    page.getByText("Era 3 result · Stable", { exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByText("Active Governor this era", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Losing status", { exact: true })).toBeVisible();
+  await expect(page.getByText("9d:00h:00m", { exact: true })).toBeVisible();
+  await expect(
+    page.locator('time[datetime="2026-09-19T00:00:00.000Z"]'),
+  ).toBeVisible();
+  await expect(
+    page.getByText("1 more vote needed", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Target met", { exact: true })).toBeVisible();
   await page.getByText("Review opportunity history", { exact: true }).click();
   await expect(
     page.getByText(opportunities[0].proposalTitle, { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("Action required", { exact: true }),
+    page.getByText("Counts toward target", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("Optional vote", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Your ballot was recorded.", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByText("Exposure reached", { exact: true })).toHaveCount(
+    3,
+  );
   await expect(
     page
       .locator(".glassy-status-chip")
@@ -266,6 +310,25 @@ test("Governor opportunity accounting is explainable and server-filtered", async
   ).toBeVisible();
   await expect(
     page.getByText("Fast-closing proposal pool", { exact: true }),
+  ).toHaveCount(0);
+});
+
+test("a Governor outside the opening roster can vote without an assessment", async ({
+  page,
+}) => {
+  await installFixtures(page, false);
+  await page.goto("/app/my-governance");
+  await expect(page.getByText("No assessment", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("1 more vote needed", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByText("Review opportunity history", { exact: true }).click();
+  await expect(page.getByText("Optional vote", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Exposure reached", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByText("Counts toward target", { exact: true }),
   ).toHaveCount(0);
 });
 
@@ -300,8 +363,9 @@ test("Urgent Feed uses the same verified opportunity projection", async ({
     page.getByText("A proposal this viewer cannot vote on"),
   ).toHaveCount(0);
   await expect(
-    page.getByText("This open stage now counts", { exact: false }),
+    page.getByText("A vote here counts toward your target", { exact: false }),
   ).toBeVisible();
+  await expect(page.getByText("Optional chamber decision")).toHaveCount(0);
 });
 
 for (const theme of ["sky", "light", "night", "fire"] as const) {

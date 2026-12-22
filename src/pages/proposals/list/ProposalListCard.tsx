@@ -78,6 +78,11 @@ export function ProposalListCard({
     formationPage,
   });
   const loadingMessage = getProposalListLoadingMessage(proposal);
+  const inPoolGrace =
+    proposal.stage === "pool" &&
+    (poolPage
+      ? Boolean(poolPage.poolGraceEndsAt)
+      : Boolean(proposal.poolGraceEndsAt));
 
   return (
     <GlassyRecordCard
@@ -91,7 +96,13 @@ export function ProposalListCard({
       rail={expanded ? "action" : "idle"}
       meta={proposal.chamber}
       stage={proposal.stage}
-      stageLabel={proposal.summaryPill === "Finished" ? "Finished" : undefined}
+      stageLabel={
+        inPoolGrace
+          ? "Pool grace"
+          : proposal.summaryPill === "Finished"
+            ? "Finished"
+            : undefined
+      }
       title={proposal.title}
       summary={proposal.summary}
       dateText={proposal.date}
@@ -104,11 +115,7 @@ export function ProposalListCard({
             terminalSummary={finishedPage.terminalSummary}
           />
         ) : proposal.stage === "pool" && poolPage && poolStats ? (
-          <ProposalPoolSnapshot
-            downvotes={poolPage.downvotes}
-            upvotes={poolPage.upvotes}
-            stats={poolStats}
-          />
+          <ProposalPoolSnapshot pool={poolPage} stats={poolStats} />
         ) : proposal.stage === "vote" && chamberPage && chamberStats ? (
           <ProposalChamberSnapshot
             formationEligible={chamberPage.formationEligible}

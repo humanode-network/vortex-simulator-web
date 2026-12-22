@@ -1,16 +1,22 @@
-import { HintLabel } from "@/components/Hint";
+import { ProposalPoolAttentionStats } from "../pool/ProposalPoolAttentionStats";
 import { StageDataTile } from "@/components/StageDataTile";
 import { Surface } from "@/components/Surface";
+import {
+  PoolVotingWindow,
+  usePoolGraceSecondsLeft,
+} from "../pool/PoolVotingWindow";
 import type {
   ProposalChamberSnapshotProps,
   ProposalPoolSnapshotProps,
 } from "./ProposalListStagePanelTypes";
 
 export function ProposalPoolSnapshot({
-  downvotes,
-  upvotes,
+  pool,
   stats,
 }: ProposalPoolSnapshotProps) {
+  const { upvotes, downvotes, poolGraceEndsAt, thresholdContext, timeLeft } =
+    pool;
+  const secondsLeft = usePoolGraceSecondsLeft(poolGraceEndsAt, timeLeft);
   return (
     <div className="space-y-3">
       <p className="text-sm font-semibold text-text">Quorum of attention</p>
@@ -24,36 +30,19 @@ export function ProposalPoolSnapshot({
         <span className="text-accent">{upvotes} upvotes</span>
         <span className="text-muted">·</span>
         <span className="text-destructive">{downvotes} downvotes</span>
-        <span className="text-muted">·</span>
-        <span className="text-text">
-          {stats.engaged} / {stats.activeGovernors} engaged
-        </span>
       </Surface>
-
-      <div className="grid gap-3 md:grid-cols-2">
-        <StageDataTile
-          title={
-            <HintLabel
-              termId="quorum_of_attention"
-              termText="Attention quorum"
-            />
-          }
-          description={`Engaged ${stats.engaged} / ${stats.engagedNeeded} governors`}
-          value={`${stats.attentionPercent}% / ${stats.attentionNeededPercent}%`}
-          tone={stats.meetsAttention ? "ok" : "warn"}
+      <ProposalPoolAttentionStats stats={stats} upvotes={upvotes} />
+      {secondsLeft === 0 ? (
+        <p className="text-center text-sm text-muted">
+          The grace period has ended. Open the proposal to see the latest tally.
+        </p>
+      ) : (
+        <PoolVotingWindow
+          endsAt={poolGraceEndsAt}
+          secondsLeft={secondsLeft}
+          thresholdContext={thresholdContext}
         />
-        <StageDataTile
-          title={<HintLabel termId="upvote_floor" termText="Upvote floor" />}
-          description={`Upvotes ${upvotes} / ${stats.upvoteFloor} governors`}
-          value={`${stats.upvoteFloorProgressPercent}% / ${stats.upvoteFloorFractionPercent}%`}
-          tone={stats.meetsUpvoteFloor ? "ok" : "warn"}
-        />
-      </div>
-
-      <p className="text-xs text-muted">
-        To move to chamber vote, the pool must meet both the attention quorum
-        and the upvote floor.
-      </p>
+      )}
     </div>
   );
 }

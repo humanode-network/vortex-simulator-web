@@ -184,6 +184,31 @@ test("an exact full urgent page does not advertise nonexistent records", async (
   );
 });
 
+test("urgent pagination rechecks buffered votes against the latest category totals", async () => {
+  const nextPage = accounting(2);
+  nextPage.pool = { raw: 6, accountable: 6, completed: 2, required: 2 };
+  await withApi(
+    (url) =>
+      url.pathname === "/api/my-governance"
+        ? { opportunityAccounting: nextPage }
+        : { items: [] },
+    async () => {
+      const initial = await loadUrgentFeed({
+        ...input,
+        governorOpportunities: accounting(0),
+      });
+      expect(initial.items).toHaveLength(2);
+      const next = await loadUrgentFeed({
+        ...input,
+        governorOpportunities: accounting(0),
+        continuation: initial.continuation!,
+      });
+      expect(next.items).toHaveLength(0);
+      expect(next.hasMore).toBe(false);
+    },
+  );
+});
+
 test("a stalled source cursor fails explicitly without mutating retry state", async () => {
   await withApi(
     (url) => ({

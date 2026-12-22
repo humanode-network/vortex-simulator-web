@@ -1,4 +1,7 @@
-import type { GetMyGovernanceResponse } from "@/types/api";
+import type {
+  GetMyGovernanceResponse,
+  GovernorOpportunitySummaryDto,
+} from "@/types/api";
 
 export function formatNetworkSharePercent(percent: number): string {
   return new Intl.NumberFormat(undefined, {
@@ -120,6 +123,28 @@ export const governingStatusTermId = (label: GoverningStatus): string => {
   if (label === "At risk") return "governing_status_at_risk";
   return "governing_status_losing_status";
 };
+
+// Each target must be met before surplus votes can contribute to "Ahead".
+export function governingStatusForCategories(
+  categories: readonly Pick<
+    GovernorOpportunitySummaryDto,
+    "completed" | "required"
+  >[],
+) {
+  if (!categories.length) return null;
+  let required = 0;
+  let completed = 0;
+  let fulfilled = 0;
+  for (const category of categories) {
+    required += category.required;
+    completed += category.completed;
+    fulfilled += Math.min(category.completed, category.required);
+  }
+  return governingStatusForProgress(
+    fulfilled === required ? completed : fulfilled,
+    required,
+  );
+}
 
 export const formatDayHourMinute = (
   targetMs: number,

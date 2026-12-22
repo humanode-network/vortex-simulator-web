@@ -1,9 +1,15 @@
-import { useState } from "react";
-import { useParams } from "react-router";
+import { useEffect, useState } from "react";
+import { useParams, useSearchParams } from "react-router";
 
 import { ProposalPageHeader } from "@/components/ProposalPageHeader";
+import { SectionHeader } from "@/components/SectionHeader";
 import { VoteButton } from "@/components/VoteButton";
-import { apiPoolVote, apiProposalPoolPage } from "@/lib/apiClient";
+import {
+  apiPoolVote,
+  apiProposalPoolPage,
+  getApiErrorPayload,
+} from "@/lib/apiClient";
+import { getPoolProposalListStats } from "@/lib/proposalListUi";
 import {
   getProposalPoolVotingGate,
   proposalFormationSummaryStats,
@@ -27,10 +33,24 @@ import {
 import { ProposalPoolAttentionStats } from "./pool/ProposalPoolAttentionStats";
 import { ProposalDetailsSections } from "./shared/ProposalDetailsSections";
 import { ReturnProposalToDraftAction } from "./pool/ReturnProposalToDraftAction";
+import {
+  PoolVotingWindow,
+  usePoolGraceSecondsLeft,
+  poolGraceSecondsLeft,
+} from "./pool/PoolVotingWindow";
+import { usePoolRefresh } from "./pool/usePoolRefresh";
 
 const ProposalPP: React.FC = () => {
   const { id } = useParams();
+  const { address } = useAuth();
+  return <PoolPage key={`${id}:${address}`} id={id} />;
+};
+
+function PoolPage({ id }: { id?: string }) {
+  const [params] = useSearchParams();
+  const snapshot = params.get("snapshotStage") === "pool";
   const [voteError, setVoteError] = useState<string | null>(null);
+  const [lateVote, setLateVote] = useState(false);
   const [voteSubmitting, setVoteSubmitting] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [rulesChecked, setRulesChecked] = useState(false);
@@ -51,6 +71,20 @@ const ProposalPP: React.FC = () => {
   const auth = useAuth();
   const syncProposalStage = useProposalStageSync(id);
   const transitionNotice = useProposalTransitionNotice();
+  const secondsLeft = usePoolGraceSecondsLeft(
+    proposal?.poolGraceEndsAt,
+    proposal?.timeLeft,
+  );
+  const awaitingTally = secondsLeft === 0;
+  usePoolRefresh({
+    id: proposal && !snapshot && !voteSubmitting ? id : undefined,
+    endsAt: proposal?.poolGraceEndsAt,
+    setProposal,
+    syncStage: syncProposalStage,
+  });
+  useEffect(() => {
+    if (awaitingTally || snapshot) setShowRules(false);
+  }, [awaitingTally, snapshot]);
 
   if (!proposal) {
     return (
@@ -72,40 +106,54 @@ const ProposalPP: React.FC = () => {
 
   const votingGate = getProposalPoolVotingGate({ auth, viewerIsProposer });
 
-  const activeGovernors = Math.max(1, proposal.activeGovernors);
-  const engaged = proposal.upvotes + proposal.downvotes;
-  const attentionPercent = Math.round((engaged / activeGovernors) * 100);
-  const attentionNeededPercent = Math.round(proposal.attentionQuorum * 100);
-  const upvoteFloorFractionPercent = Math.round(
-    ((proposal.thresholdContext?.quorumThreshold.upvoteFloorFraction ?? 0.1) *
-      1000) /
-      10,
-  );
-  const upvoteFloorProgressPercent = Math.round(
-    Math.min(
-      1,
-      proposal.upvoteFloor > 0 ? proposal.upvotes / proposal.upvoteFloor : 0,
-    ) * upvoteFloorFractionPercent,
-  );
+  const stats = getPoolProposalListStats(proposal);
+  const disabled = !votingGate.allowed || awaitingTally || voteSubmitting;
   const handleConfirmPoolVote = async () => {
-    if (!id || !pendingAction) return;
+    if (!id || !pendingAction || disabled || snapshot) return;
+    if (poolGraceSecondsLeft(proposal.poolGraceEndsAt, Date.now()) === 0) {
+      setLateVote(true);
+      setShowRules(false);
+      return;
+    }
     setVoteSubmitting(true);
     setVoteError(null);
     try {
-      await apiPoolVote({
+      const result = await apiPoolVote({
         proposalId: id,
         direction: pendingAction === "upvote" ? "up" : "down",
         idempotencyKey: crypto.randomUUID(),
       });
-      const redirected = await syncProposalStage();
-      if (redirected) {
+      setProposal({
+        ...proposal,
+        ...result.counts,
+        viewerVote: result.direction,
+        poolGraceEndsAt:
+          result.poolGraceEndsAt === undefined
+            ? proposal.poolGraceEndsAt
+            : result.poolGraceEndsAt,
+      });
+      setShowRules(false);
+      if (result.poolGraceEndsAt === undefined) {
+        const latest = await apiProposalPoolPage(id).catch(() => null);
+        if (latest) setProposal(latest);
+      }
+    } catch (error) {
+      const conflict = getApiErrorPayload(error)?.error;
+      if (conflict?.code === "pool_grace_ended") {
+        setLateVote(true);
         setShowRules(false);
+        setProposal({
+          ...proposal,
+          timeLeft: "Finalizing",
+          poolGraceEndsAt:
+            typeof conflict.endedAt === "string"
+              ? conflict.endedAt
+              : proposal.poolGraceEndsAt,
+        });
+        const latest = await apiProposalPoolPage(id).catch(() => null);
+        if (latest) setProposal(latest);
         return;
       }
-      const next = await apiProposalPoolPage(id);
-      setProposal(next);
-      setShowRules(false);
-    } catch (error) {
       setVoteError(formatProposalActionError(error, "Vote failed."));
     } finally {
       setVoteSubmitting(false);
@@ -124,7 +172,7 @@ const ProposalPP: React.FC = () => {
           chamber={proposal.chamber}
           proposer={proposal.proposer}
           actions={
-            viewerIsProposer && id ? (
+            viewerIsProposer && id && !snapshot && !awaitingTally ? (
               <ReturnProposalToDraftAction
                 proposalId={id}
                 onStageChanged={syncProposalStage}
@@ -132,39 +180,70 @@ const ProposalPP: React.FC = () => {
             ) : undefined
           }
         >
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <VoteButton
-              size="lg"
-              tone="accent"
-              icon="▲"
-              label="Upvote"
-              requiresEligibility={false}
-              disabled={!votingGate.allowed}
-              title={votingGate.allowed ? undefined : votingGate.disabledReason}
-              onClick={() => {
-                setPendingAction("upvote");
-                setRulesChecked(false);
-                setVoteError(null);
-                setShowRules(true);
-              }}
+          {snapshot ? (
+            <p className="text-center text-sm text-muted">
+              Pool voting has ended.
+            </p>
+          ) : (
+            <PoolVotingWindow
+              endsAt={proposal.poolGraceEndsAt}
+              secondsLeft={secondsLeft}
+              thresholdContext={proposal.thresholdContext}
             />
-            <VoteButton
-              size="lg"
-              tone="destructive"
-              icon="▼"
-              label="Downvote"
-              requiresEligibility={false}
-              disabled={!votingGate.allowed}
-              title={votingGate.allowed ? undefined : votingGate.disabledReason}
-              onClick={() => {
-                setPendingAction("downvote");
-                setRulesChecked(false);
-                setVoteError(null);
-                setShowRules(true);
-              }}
-            />
-          </div>
-          {viewerIsProposer ? (
+          )}
+          {!snapshot && proposal.viewerVote ? (
+            <p className="text-center text-sm font-medium text-text">
+              Your vote · {proposal.viewerVote === "up" ? "Upvote" : "Downvote"}
+            </p>
+          ) : null}
+          {!snapshot && lateVote ? (
+            <p role="alert" className="text-center text-sm text-destructive">
+              The grace period ended before your vote was recorded.
+            </p>
+          ) : null}
+          {!snapshot && !awaitingTally ? (
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <VoteButton
+                size="lg"
+                tone="accent"
+                icon="▲"
+                label="Upvote"
+                requiresEligibility={false}
+                disabled={disabled || proposal.viewerVote === "up"}
+                aria-pressed={proposal.viewerVote === "up"}
+                title={
+                  votingGate.allowed ? undefined : votingGate.disabledReason
+                }
+                onClick={() => {
+                  setPendingAction("upvote");
+                  setLateVote(false);
+                  setRulesChecked(false);
+                  setVoteError(null);
+                  setShowRules(true);
+                }}
+              />
+              <VoteButton
+                size="lg"
+                tone="destructive"
+                icon="▼"
+                label="Downvote"
+                requiresEligibility={false}
+                disabled={disabled || proposal.viewerVote === "down"}
+                aria-pressed={proposal.viewerVote === "down"}
+                title={
+                  votingGate.allowed ? undefined : votingGate.disabledReason
+                }
+                onClick={() => {
+                  setPendingAction("downvote");
+                  setLateVote(false);
+                  setRulesChecked(false);
+                  setVoteError(null);
+                  setShowRules(true);
+                }}
+              />
+            </div>
+          ) : null}
+          {viewerIsProposer && !snapshot && !awaitingTally ? (
             <p className="text-center text-sm text-muted">
               You cannot vote on your own proposal.
             </p>
@@ -178,12 +257,13 @@ const ProposalPP: React.FC = () => {
           </div>
         </ProposalPageHeader>
 
-        <ProposalPoolAttentionStats
-          attentionNeededPercent={attentionNeededPercent}
-          attentionPercent={attentionPercent}
-          upvoteFloorFractionPercent={upvoteFloorFractionPercent}
-          upvoteFloorProgressPercent={upvoteFloorProgressPercent}
-        />
+        <section className="space-y-3">
+          <SectionHeader>Quorum of attention</SectionHeader>
+          <ProposalPoolAttentionStats
+            stats={stats}
+            upvotes={proposal.upvotes}
+          />
+        </section>
       </div>
 
       <ProposalDetailsSections
@@ -228,6 +308,6 @@ const ProposalPP: React.FC = () => {
       />
     </ProposalPageShell>
   );
-};
+}
 
 export default ProposalPP;

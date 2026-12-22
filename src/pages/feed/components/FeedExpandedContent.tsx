@@ -3,6 +3,7 @@ import { CardActionsRow } from "@/components/CardActionsRow";
 import { DashedStatItem } from "@/components/DashedStatItem";
 import { StageDataTile } from "@/components/StageDataTile";
 import { Surface } from "@/components/Surface";
+import { ProposalPoolSnapshot } from "@/pages/proposals/list/ProposalListVoteSnapshots";
 import { formatDateTime } from "@/lib/dateTime";
 import { hasFinishedRoute, normalizeAppHref } from "@/lib/feedUi";
 import type {
@@ -90,41 +91,7 @@ export const FeedExpandedContent: React.FC<FeedExpandedContentProps> = ({
           Loading outcome details...
         </Surface>
       ) : item.stage === "pool" && poolPage && poolStats ? (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-text">Quorum of attention</p>
-
-          <Surface
-            variant="glass"
-            radius="2xl"
-            shadow="tile"
-            className="flex flex-wrap items-center justify-center gap-4 px-6 py-5 text-lg font-semibold"
-          >
-            <span className="text-accent">{poolPage.upvotes} upvotes</span>
-            <span className="text-muted">·</span>
-            <span className="text-destructive">
-              {poolPage.downvotes} downvotes
-            </span>
-            <span className="text-muted">·</span>
-            <span className="text-text">
-              {poolStats.engaged} / {poolStats.activeGovernors} engaged
-            </span>
-          </Surface>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <StageDataTile
-              title="Attention quorum"
-              description={`Engaged ${poolStats.engaged} / ${poolStats.engagedNeeded} governors`}
-              value={`${poolStats.attentionPercent}% / ${poolStats.attentionNeededPercent}%`}
-              tone={poolStats.meetsAttention ? "ok" : "warn"}
-            />
-            <StageDataTile
-              title="Upvote floor"
-              description={`Upvotes ${poolPage.upvotes} / ${poolStats.upvoteFloor} governors`}
-              value={`${poolStats.upvoteFloorProgressPercent}% / ${poolStats.upvoteFloorFractionPercent}%`}
-              tone={poolStats.meetsUpvoteFloor ? "ok" : "warn"}
-            />
-          </div>
-        </div>
+        <ProposalPoolSnapshot pool={poolPage} stats={poolStats} />
       ) : item.stage === "vote" && chamberPage && chamberStats ? (
         <div className="space-y-3">
           <p className="text-sm font-semibold text-text">Vote snapshot</p>

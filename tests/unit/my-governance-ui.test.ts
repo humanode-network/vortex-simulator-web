@@ -1,10 +1,12 @@
 import { expect, test } from "@rstest/core";
 import { networkShareSchema } from "../../src/lib/api/networkShare";
+import { formatDateTime } from "../../src/lib/dateTime";
 
 import {
   formatDayHourMinute,
   formatNetworkSharePercent,
   getRequirementProgress,
+  governingStatusForCategories,
   governingStatusForProgress,
   governingStatusTermId,
   proposalRightsByTier,
@@ -96,6 +98,28 @@ test("governingStatusTermId maps labels to glossary term ids", () => {
   expect(governingStatusTermId("Losing status")).toBe(
     "governing_status_losing_status",
   );
+});
+
+test("live governing status caps surplus votes separately for Pool and chamber", () => {
+  const status = (pool: number, chamber: number, required = 1) =>
+    governingStatusForCategories([
+      { completed: pool, required },
+      { completed: chamber, required },
+    ])?.label;
+  expect(status(0, 2)).toBe("Losing status");
+  expect(status(4, 0)).toBe("Losing status");
+  expect(status(1, 1)).toBe("Stable");
+  expect(status(1, 2)).toBe("Ahead");
+  expect(status(0, 0, 0)).toBe("Stable");
+  expect(status(4, 1, 2)).toBe("Falling behind");
+  expect(status(4, 1, 3)).toBe("At risk");
+  expect(governingStatusForCategories([])).toBeNull();
+  expect(
+    governingStatusForCategories([
+      { completed: 0, required: 0 },
+      { completed: 1, required: 1 },
+    ])?.label,
+  ).toBe("Stable");
 });
 
 test("formatDayHourMinute formats time left", () => {
@@ -327,7 +351,9 @@ test("fair opportunity feed cards preserve canonical source and occurrence timin
   expect(item.meta).toBe("Media and Communications");
   expect(item.href).toBe("/app/proposals/proposal/chamber");
   expect(item.summaryPill).toBe("Exposure building");
-  expect(item.summary).toContain("becomes accountable");
+  expect(item.summary).toContain(
+    `Exposure is due at ${formatDateTime("2026-08-26T00:00:00.000Z")}`,
+  );
 });
 
 test("a late-era opportunity stays actionable without promising qualification credit", () => {
@@ -351,4 +377,93 @@ test("a late-era opportunity stays actionable without promising qualification cr
 
   expect(state.label).toBe("Available, not counted");
   expect(state.detail).toContain("not enough actionable time");
+});
+
+const openPool = {
+  occurrenceId: "policy:pool:opened",
+  proposalId: "policy",
+  proposalTitle: "Policy",
+  chamberId: "general",
+  chamberTitle: "General",
+  proposalStage: "pool",
+  stage: "pool",
+  state: "available",
+  accountable: true,
+  canBecomeAccountable: true,
+  participated: false,
+  openedAt: "2026-08-25T00:00:00.000Z",
+  accountableAt: "2026-08-26T00:00:00.000Z",
+  closedAt: null,
+  exclusionReason: null,
+} as const;
+
+const target = { raw: 2, accountable: 2, completed: 1, required: 1 };
+const targets = { pool: target, chamber: { ...target, completed: 0 } };
+
+test("a satisfied category remains optional while the other can still need votes", () => {
+  expect(getGovernorOpportunityStateCopy(openPool, targets).label).toBe(
+    "Optional vote",
+  );
+  expect(isOutstandingGovernorOpportunity(openPool, targets)).toBe(false);
+  const skipped = { ...openPool, state: "missed" as const };
+  expect(getGovernorOpportunityStateCopy(skipped, targets).tone).toBe(
+    "neutral",
+  );
+  const chamber = {
+    ...openPool,
+    stage: "vote" as const,
+    proposalStage: "vote" as const,
+  };
+  expect(isOutstandingGovernorOpportunity(chamber, targets)).toBe(true);
+  expect(getGovernorOpportunityStateCopy(chamber, targets).label).toBe(
+    "Counts toward target",
+  );
+  expect(
+    isOutstandingGovernorOpportunity(chamber, {
+      ...targets,
+      onEraRoster: false,
+    }),
+  ).toBe(false);
+  const closed = { ...chamber, votingClosed: true };
+  expect(getGovernorOpportunityStateCopy(closed, targets).label).toBe(
+    "Voting closed",
+  );
+  expect(isOutstandingGovernorOpportunity(closed, targets)).toBe(false);
+});
+
+test("pending exposure matters when it could raise the category target", () => {
+  const pending = { ...openPool, accountable: false };
+  const fourth = { ...targets, pool: { ...target, raw: 4, accountable: 3 } };
+  expect(isOutstandingGovernorOpportunity(pending, targets)).toBe(false);
+  expect(isOutstandingGovernorOpportunity(pending, fourth)).toBe(true);
+  expect(getGovernorOpportunityStateCopy(pending, fourth).label).toBe(
+    "Exposure building",
+  );
+  expect(
+    isOutstandingGovernorOpportunity(
+      { ...pending, canBecomeAccountable: false },
+      fourth,
+    ),
+  ).toBe(false);
+  expect(
+    isOutstandingGovernorOpportunity(
+      { ...pending, participated: true },
+      fourth,
+    ),
+  ).toBe(false);
+});
+
+test("a withdrawn stage acknowledges a ballot without claiming qualifying credit", () => {
+  const withdrawn = {
+    ...openPool,
+    accountable: false,
+    participated: true,
+    state: "closed_unaccountable" as const,
+    closedAt: "2026-08-25T05:10:00.000Z",
+    canBecomeAccountable: false,
+  };
+  const result = getGovernorOpportunityStateCopy(withdrawn, targets);
+  expect(result.label).toBe("Closed before exposure");
+  expect(result.detail).toContain("ballot was recorded");
+  expect(result.detail).toContain("neither a requirement nor credit");
 });

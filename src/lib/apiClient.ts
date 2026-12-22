@@ -261,6 +261,7 @@ export async function apiPoolVote(input: {
   proposalId: string;
   direction: PoolVoteDirection;
   counts: { upvotes: number; downvotes: number };
+  poolGraceEndsAt?: string | null;
 }> {
   return await apiCommand({
     type: "pool.vote",

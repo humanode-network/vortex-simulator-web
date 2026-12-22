@@ -1,0 +1,117 @@
+import { useEffect, useState } from "react";
+
+import { Surface } from "@/components/Surface";
+import { formatDateTime, toTimestampMs } from "@/lib/dateTime";
+import type { PoolProposalPageDto } from "@/types/api";
+
+export function poolGraceSecondsLeft(
+  endsAt: string | null | undefined,
+  now: number,
+) {
+  const end = endsAt ? toTimestampMs(endsAt, NaN) : NaN;
+  return Number.isFinite(end)
+    ? Math.max(0, Math.ceil((end - now) / 1000))
+    : null;
+}
+
+export function usePoolGraceSecondsLeft(
+  endsAt: string | null | undefined,
+  timeLeft?: string,
+) {
+  const [now, setNow] = useState(Date.now);
+  const left =
+    timeLeft === "Finalizing" ? 0 : poolGraceSecondsLeft(endsAt, now);
+  const ticking = left !== null && left > 0;
+  useEffect(() => {
+    if (!ticking) return;
+    const update = () => setNow(Date.now());
+    update();
+    const timer = window.setInterval(update, 1000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [endsAt, ticking]);
+  return left;
+}
+
+function countdown(seconds: number) {
+  return [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
+}
+
+type Props = {
+  endsAt?: string | null;
+  secondsLeft: number | null;
+  thresholdContext?: PoolProposalPageDto["thresholdContext"];
+};
+
+export function PoolVotingWindow({
+  endsAt,
+  secondsLeft,
+  thresholdContext,
+}: Props) {
+  const opened = thresholdContext?.quorumThreshold.snapshotEra;
+  const current = thresholdContext?.activityThreshold.activationEra;
+  return (
+    <div className="space-y-2 text-center text-sm text-muted">
+      {endsAt && secondsLeft !== null ? (
+        <Surface
+          variant="panelAlt"
+          radius="2xl"
+          className="space-y-2 px-4 py-4"
+        >
+          {secondsLeft === 0 ? (
+            <p role="status" className="font-semibold text-text">
+              Pool voting paused while the final tally is checked.
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1">
+                <span className="font-semibold text-text">
+                  24-hour Pool grace period
+                </span>
+                <span
+                  role="timer"
+                  aria-live="off"
+                  aria-label="Time left to vote"
+                  className="text-xl font-semibold text-accent tabular-nums"
+                >
+                  {countdown(secondsLeft)}
+                </span>
+              </div>
+              <p>
+                Eligible Governors can vote or change their vote until{" "}
+                <time dateTime={endsAt}>{formatDateTime(endsAt)}</time> local
+                time.
+              </p>
+              <p>
+                Both thresholds must still be met at the deadline for chamber
+                voting to open. Otherwise the proposal stays in Pool.
+              </p>
+            </>
+          )}
+        </Surface>
+      ) : (
+        <p>
+          Meeting both thresholds starts a 24-hour grace period for Pool voting.
+        </p>
+      )}
+      {secondsLeft !== 0 &&
+      opened != null &&
+      current != null &&
+      opened < current ? (
+        <p className="font-medium text-text">
+          This Pool opened in era {opened}. A vote now affects the tally but
+          earns no credit toward era {current} participation.
+        </p>
+      ) : null}
+    </div>
+  );
+}

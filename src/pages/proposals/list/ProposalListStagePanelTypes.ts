@@ -1,12 +1,12 @@
 import type { getFormationProgress } from "@/lib/dtoParsers";
+import type { PoolProposalPageDto } from "@/types/api";
 import type {
   getChamberProposalListStats,
   getPoolProposalListStats,
 } from "@/lib/proposalListUi";
 
 export type ProposalPoolSnapshotProps = {
-  downvotes: number;
-  upvotes: number;
+  pool: PoolProposalPageDto;
   stats: ReturnType<typeof getPoolProposalListStats>;
 };
 

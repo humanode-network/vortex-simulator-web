@@ -4,11 +4,12 @@ import {
   GlassyTile,
 } from "@/components/GlassySection";
 import { HintLabel } from "@/components/Hint";
+import { formatDateTime } from "@/lib/dateTime";
 import {
   formatExposurePeriod,
   GOVERNOR_OPPORTUNITY_STAGES,
 } from "@/lib/governorOpportunityUi";
-import type { GoverningStatus } from "@/lib/myGovernanceUi";
+import { governingStatusForCategories } from "@/lib/myGovernanceUi";
 import type {
   GetMyGovernanceResponse,
   GovernorOpportunityStageDto,
@@ -20,10 +21,8 @@ import { GovernorOpportunitySummaryTile } from "./GovernorOpportunitySummaryTile
 
 type MyGovernanceThresholdCardProps = {
   eraActivity: GetMyGovernanceResponse["eraActivity"] | undefined;
-  status: {
-    label: GoverningStatus;
-    termId: string;
-  };
+  eraEndsAt?: string;
+  rollup: GetMyGovernanceResponse["rollup"];
   timeLeftValue: string;
   opportunityAccounting: GetMyGovernanceResponse["opportunityAccounting"];
   opportunityError: string | null;
@@ -41,12 +40,13 @@ function formatEraActionLabel(label: string): string {
 
 export function MyGovernanceThresholdCard({
   eraActivity,
+  eraEndsAt,
   onFilterOpportunities,
   onLoadMoreOpportunities,
   opportunityAccounting,
   opportunityError,
   opportunityLoading,
-  status,
+  rollup,
   timeLeftValue,
 }: MyGovernanceThresholdCardProps) {
   const categories = opportunityAccounting
@@ -64,6 +64,11 @@ export function MyGovernanceThresholdCard({
         },
       }));
 
+  const outsideRoster = opportunityAccounting?.onEraRoster === false;
+  const status = outsideRoster
+    ? null
+    : governingStatusForCategories(categories.map(({ summary }) => summary));
+
   return (
     <GlassySection
       title={
@@ -72,14 +77,30 @@ export function MyGovernanceThresholdCard({
     >
       <div className="space-y-4">
         <GlassyTile className="px-4 py-3 text-sm text-muted">
-          Eligible stages count only after the full exposure period. A stage
-          that closes sooner creates no requirement, and every completed action
-          stays matched to its own occurrence.
+          {outsideRoster
+            ? "Only Governors on the opening roster are assessed this era. You can still vote on proposals where you are eligible."
+            : "To earn Active status next era, meet both targets by era close. Each requires one third of the counted stages, rounded up separately. Stages only count if they reach their exposure period in the era they opened."}
         </GlassyTile>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
             { key: "era", label: "Era", value: eraActivity?.era ?? "—" },
-            { key: "time", label: "Time left", value: timeLeftValue },
+            {
+              key: "time",
+              label: "Time left",
+              value: (
+                <>
+                  <span>{timeLeftValue}</span>
+                  {eraEndsAt ? (
+                    <time
+                      className="block text-xs font-normal text-muted"
+                      dateTime={eraEndsAt}
+                    >
+                      Ends {formatDateTime(eraEndsAt)}
+                    </time>
+                  ) : null}
+                </>
+              ),
+            },
             {
               label: (
                 <HintLabel termId="governor_opportunity_exposure">
@@ -92,10 +113,14 @@ export function MyGovernanceThresholdCard({
                 : "—",
             },
             {
-              label: "Governing status",
+              label: "Progress this era",
               key: "status",
-              value: (
+              value: status ? (
                 <HintLabel termId={status.termId}>{status.label}</HintLabel>
+              ) : outsideRoster ? (
+                "No assessment"
+              ) : (
+                "—"
               ),
             },
           ].map((tile) => (
@@ -112,28 +137,31 @@ export function MyGovernanceThresholdCard({
             />
           ))}
         </div>
-        {opportunityAccounting ? (
-          <ActiveGovernorResult
-            reason={opportunityAccounting.activeGovernorReason}
-          />
+        {!outsideRoster && categories.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {categories.map(({ label, summary }) => (
+              <GovernorOpportunitySummaryTile
+                key={label}
+                label={label}
+                summary={summary}
+              />
+            ))}
+          </div>
         ) : null}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {categories.map(({ label, summary }) => (
-            <GovernorOpportunitySummaryTile
-              key={label}
-              label={label}
-              summary={summary}
-            />
-          ))}
-        </div>
         {opportunityAccounting ? (
-          <GovernorOpportunityLedger
-            accounting={opportunityAccounting}
-            error={opportunityError}
-            loading={opportunityLoading}
-            onFilter={onFilterOpportunities}
-            onLoadMore={onLoadMoreOpportunities}
-          />
+          <>
+            <ActiveGovernorResult
+              reason={opportunityAccounting.activeGovernorReason}
+              rollup={rollup}
+            />
+            <GovernorOpportunityLedger
+              accounting={opportunityAccounting}
+              error={opportunityError}
+              loading={opportunityLoading}
+              onFilter={onFilterOpportunities}
+              onLoadMore={onLoadMoreOpportunities}
+            />
+          </>
         ) : null}
       </div>
     </GlassySection>

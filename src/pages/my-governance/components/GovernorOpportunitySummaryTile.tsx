@@ -11,6 +11,7 @@ export function GovernorOpportunitySummaryTile({
   label,
   summary,
 }: GovernorOpportunitySummaryTileProps) {
+  const remaining = Math.max(0, summary.required - summary.completed);
   return (
     <GlassyTile className="flex h-full flex-col gap-3 px-4 py-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -19,16 +20,23 @@ export function GovernorOpportunitySummaryTile({
           {summary.completed} / {summary.required}
         </GlassyTileHeading>
       </div>
+      <p className="text-sm text-text">
+        {summary.required === 0
+          ? "No votes required yet"
+          : remaining === 0
+            ? "Target met"
+            : `${remaining} more ${remaining === 1 ? "vote" : "votes"} needed`}
+      </p>
       <div className="grid grid-cols-2 gap-2 text-center text-xs text-muted">
         <div className="rounded-lg border border-border/70 px-2 py-2">
           <strong className="block text-sm text-text">
             {summary.accountable}
           </strong>
-          Accountable
+          Counted stages
         </div>
         <div className="rounded-lg border border-border/70 px-2 py-2">
           <strong className="block text-sm text-text">{summary.raw}</strong>
-          Raw eligible
+          Eligible stages
         </div>
       </div>
     </GlassyTile>

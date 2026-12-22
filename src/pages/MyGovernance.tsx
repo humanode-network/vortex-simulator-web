@@ -9,12 +9,7 @@ import {
   apiLegitimacyObjectSet,
 } from "@/lib/apiClient";
 import { formatLoadError } from "@/lib/errorFormatting";
-import {
-  formatDayHourMinute,
-  governingStatusForProgress,
-  governingStatusTermId,
-  type GoverningStatus,
-} from "@/lib/myGovernanceUi";
+import { formatDayHourMinute } from "@/lib/myGovernanceUi";
 import { toTimestampMs } from "@/lib/dateTime";
 import { cn } from "@/lib/utils";
 import { MyGovernanceChambersCard } from "./my-governance/components/MyGovernanceChambersCard";
@@ -89,16 +84,6 @@ const MyGovernance: React.FC = () => {
       </div>
     );
   }
-
-  const status: { label: GoverningStatus; termId: string } = gov?.rollup
-    ? {
-        label: gov.rollup.status,
-        termId: governingStatusTermId(gov.rollup.status),
-      }
-    : governingStatusForProgress(
-        eraActivity?.completed ?? 0,
-        eraActivity?.required ?? 0,
-      );
 
   const legitimacy = gov?.legitimacy ?? {
     percent: 100,
@@ -197,6 +182,7 @@ const MyGovernance: React.FC = () => {
       <PageHint pageId="my-governance" />
       <MyGovernanceThresholdCard
         eraActivity={eraActivity}
+        eraEndsAt={clock?.nextEraAt}
         onFilterOpportunities={(stage, opportunityState) =>
           void filterOpportunities(stage, opportunityState)
         }
@@ -204,7 +190,7 @@ const MyGovernance: React.FC = () => {
         opportunityAccounting={gov.opportunityAccounting}
         opportunityError={opportunityError}
         opportunityLoading={opportunityLoading}
-        status={status}
+        rollup={gov.rollup}
         timeLeftValue={timeLeftValue}
       />
 

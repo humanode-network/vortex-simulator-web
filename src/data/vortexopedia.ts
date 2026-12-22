@@ -248,14 +248,16 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Governor (cognitocrat)",
     category: "governance",
     short:
-      "Human node that meets governing requirements and participates in voting; reverts to non-governing if requirements lapse.",
+      "A Governor can participate in governance. Active status determines who counts toward quorum thresholds.",
     long: [
-      "A human node who participates in voting procedures according to governing requirements.",
-      "If requirements are not met, protocol converts them back to a non-governing human node automatically.",
+      "The simulator tracks your Governor role separately from your Active status.",
+      "An inactive Governor can still cast eligible votes and qualify again for the next era. Other voting restrictions still apply.",
     ],
     tags: ["role", "governor", "voting"],
     related: ["human_node", "delegator", "cognitocracy"],
-    examples: ["Governor status is lost if era action thresholds are not met."],
+    examples: [
+      "Missing your Pool target makes you inactive next era even if you meet the Chamber target.",
+    ],
     stages: ["chamber", "pool"],
     links: [
       {
@@ -263,8 +265,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0/basis-of-vortex",
       },
     ],
-    source: "Basis of Vortex – Roles",
-    updated: "2025-12-04",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 10,
@@ -296,14 +298,16 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Proposal pools",
     category: "governance",
     short:
-      "Legislative attention filter where proposals gather support before chamber voting.",
+      "Proposals gather attention and support in Pool. Meeting both thresholds starts a 24-hour grace period.",
     long: [
-      "Part of the legislative branch; proposals enter pools to gather attention before advancing to chambers.",
+      "The attention quorum counts upvotes and downvotes. Only upvotes count toward the upvote floor.",
+      "Eligible Governors can vote or change their vote during grace. A change in support leaves the deadline in place.",
+      "At the deadline, voting pauses for a final check. If both thresholds still hold, the proposal advances to Chamber. Otherwise ordinary Pool voting resumes and meeting both thresholds again starts a fresh 24 hours.",
     ],
     tags: ["pool", "governance", "attention"],
     related: ["vortex_structure", "voting_chambers", "formation"],
     examples: [
-      "Proposals must clear attention thresholds in pools to reach chambers.",
+      "If both thresholds are first met at noon on Tuesday, Governors have until noon on Wednesday to vote or change their vote.",
     ],
     stages: ["pool"],
     links: [
@@ -312,8 +316,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Basis of Vortex – Structure",
-    updated: "2025-12-04",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 12,
@@ -592,16 +596,15 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Quorum of attention",
     category: "governance",
     short:
-      "Proposal-pool quorum: 22% of active governors engaged AND at least 10% upvotes to advance to a chamber.",
+      "Pool needs participation equal to at least 22% of its Active Governor count, plus a separate upvote floor.",
     long: [
-      "Applied in every proposal pool.",
-      "Proposal advances when ≥22% of active governors engage and ≥10% of them upvote.",
-      "Delegated votes do NOT count in proposal pools.",
+      "Each Governor’s direct vote counts once toward attention. Upvotes and downvotes both count. Delegated votes do not count in Pool.",
+      "The simulator rounds the required count up. Once attention and upvote requirements are met, Pool voting continues for 24 hours. Both must still hold at the deadline.",
     ],
     tags: ["quorum", "pool", "governance", "attention"],
     related: ["proposal_pools", "quorum_of_vote", "delegation_policy"],
     examples: [
-      "A pool item with 24% engagement and 14% upvotes moves to chamber voting.",
+      "For a Pool with 100 Active Governors, 10 upvotes and 12 downvotes start the grace period.",
     ],
     stages: ["pool"],
     links: [
@@ -610,8 +613,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Voting, Delegation and Quorum",
-    updated: "2025-12-04",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 22.1,
@@ -619,16 +622,15 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Upvote floor",
     category: "governance",
     short:
-      "Proposal-pool requirement: at least 10% of active governors must upvote for a proposal to advance to chamber vote.",
+      "A Pool needs upvotes equal to at least 10% of its Active Governor count, rounded up.",
     long: [
-      "Applied in every proposal pool, alongside the quorum of attention.",
-      "A proposal advances only if both are true: (1) ≥22% engagement (upvotes + downvotes) and (2) ≥10% upvotes.",
-      "Upvote floor prevents proposals from advancing with only downvotes/negative attention.",
+      "The upvote floor and attention quorum use the same Governor count captured when Pool opens.",
+      "Downvotes count toward attention only. If upvotes fall below the floor during grace, voting continues until the scheduled check.",
     ],
     tags: ["pool", "quorum", "upvote", "governance"],
     related: ["quorum_of_attention", "proposal_pools"],
     examples: [
-      "With 100 active governors, a proposal needs at least 10 upvotes to move to chamber vote.",
+      "With 100 Active Governors, 9 upvotes at the deadline keep the proposal in Pool even if 22 Governors voted.",
     ],
     stages: ["pool"],
     links: [
@@ -637,8 +639,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Voting, Delegation and Quorum",
-    updated: "2026-02-20",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 23,
@@ -674,16 +676,15 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Delegation and quorum policy",
     category: "governance",
     short:
-      "Counts only active governors for quorum, while allowing non-active cognitocrats to delegate to active ones in the same chamber.",
+      "The Active Governor count sets quorum thresholds. Delegation applies in Chamber voting only.",
     long: [
-      "Only active governors count toward quorum.",
-      "Non-active cognitocrats may delegate to an active cognitocrat in the same chamber.",
-      "Balances elitism of active-only voting with broader delegated input.",
+      "The simulator sets quorum thresholds from the Active Governor count captured when a stage opens.",
+      "A Governor who is inactive can still vote directly when eligible. Each eligible Pool ballot contributes to attention.",
     ],
     tags: ["delegation", "quorum", "governance"],
     related: ["quorum_of_vote", "quorum_of_attention", "liquid_democracy"],
     examples: [
-      "Non-active members delegate to active ones; delegated votes count in chamber stage, not in pools.",
+      "If a Governor delegates in a Chamber, they still need to cast their own Pool votes.",
     ],
     stages: ["chamber"],
     links: [
@@ -692,8 +693,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Voting, Delegation and Quorum",
-    updated: "2025-12-04",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 25,
@@ -946,16 +947,16 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Governing era",
     category: "governance",
     short:
-      "168-epoch (~1 month) period; a governor stays active by running a node 164/168 epochs and meeting action thresholds.",
+      "A period in which Governors earn Active status for the following era. The simulator defaults to 28 days.",
     long: [
-      "Era = 168 epochs; each epoch is ~4 hours.",
-      "Active if bioauthenticated and node ran 164/168 epochs and required actions met in previous era.",
-      "Required actions include proposal-pool votes and chamber votes.",
+      "The simulator assesses Governors on the era roster against separate Pool and Chamber targets at the end of each era.",
+      "My Governance shows your previous result and your current progress separately. Current progress can change as new stages qualify.",
+      "A stage belongs to the era in which it opened. A later vote can still affect the proposal after rollover, but earns no new participation credit.",
     ],
     tags: ["era", "quorum", "activity", "governance"],
     related: ["governor", "proof_of_governance_pog"],
     examples: [
-      "Passing era action threshold keeps a governor counted in quorums next era.",
+      "The result at the end of era 8 determines Active status in era 9. Votes in qualifying stages opened in era 9 determine the result for era 10.",
     ],
     stages: ["global"],
     links: [
@@ -964,8 +965,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Proposition rights",
-    updated: "2025-12-04",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 35,
@@ -1246,16 +1247,15 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Voter apathy",
     category: "governance",
     short:
-      "Low participation can stall governance; Vortex requires activity to stay a governor and counts only active governors toward quorum.",
+      "Low participation can delay decisions and reduce the Active Governor count next era.",
     long: [
-      "Voter apathy can block quorums and delay decisions.",
-      "Governors must meet monthly action thresholds or revert to non-governing.",
-      "Quorum (33%) counts only active governors; non-participants are excluded.",
+      "The simulator uses the Active Governor count when setting quorum thresholds.",
+      "Governors who miss either participation target at era close can regain Active status by meeting both targets in a later era.",
     ],
     tags: ["apathy", "quorum", "governance"],
     related: ["gradual_decentralization", "quorum_of_vote"],
     examples: [
-      "Inactivity drops governor status; only active participants count toward quorum.",
+      "An inactive Governor can still help a proposal reach attention quorum by voting when eligible.",
     ],
     stages: ["chamber", "pool"],
     links: [
@@ -1264,8 +1264,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Discussion",
-    updated: "2025-12-04",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 45,
@@ -1378,11 +1378,10 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Chamber vote",
     category: "governance",
     short:
-      "Stage where governors cast binding votes on proposals that cleared proposal pools; requires quorum and passing threshold.",
+      "Governors cast binding votes once both Pool thresholds hold at the end of the 24-hour grace period.",
     long: [
-      "Proposals reaching attention quorum in a proposal pool advance to a chamber vote.",
-      "Chamber voting counts delegations and requires a voting quorum (e.g., 33% of active governors).",
-      "Passing typically needs ≥66.6% + 1 yes vote within quorum.",
+      "Chamber voting counts delegations and requires a voting quorum, typically 33% of Active Governors.",
+      "Passing typically needs 66.6% plus one Yes vote within quorum.",
     ],
     tags: ["vote", "chamber", "quorum", "governance"],
     related: [
@@ -1392,7 +1391,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
       "delegation_policy",
     ],
     examples: [
-      "A proposal that met pool attention quorum proceeds to chamber vote; if 66.6% + 1 yes within quorum, it passes.",
+      "A proposal that passes its final Pool check opens for a separate Chamber vote.",
     ],
     stages: ["chamber"],
     links: [
@@ -1401,8 +1400,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Voting, Delegation and Quorum",
-    updated: "2025-12-04",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 50,
@@ -1410,12 +1409,11 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Governing threshold",
     category: "governance",
     short:
-      "Previous-era Pool and Chamber quota used to decide who is counted as an Active Governor.",
+      "Meet separate Pool and Chamber participation targets to earn or keep Active status for the next era.",
     long: [
-      "A Governor is active for quorum purposes when both accountable voting requirements were met in the previous era.",
-      "Each category requires one-third of the Governor's eligible occurrences that remained open for the full accountability exposure period.",
-      "Actions are matched to their own occurrence. Fast-closing stages and stages where the Governor was legally excluded do not create requirements.",
-      "Current node liveness does not remove an Active Governor status already earned from the previous era.",
+      "For each category, count the stages that qualified for you in their opening era. Divide by three and round up. Zero qualifying stages means zero required votes in that category.",
+      "Each qualifying stage can earn you one credit. Extra Chamber votes cannot cover a Pool shortfall, or vice versa.",
+      "For Governors on the era roster, meeting both targets by era close earns Active status next era. Missing either leaves you inactive. You can still vote when eligible and qualify again.",
     ],
     tags: ["threshold", "quorum", "activity", "governor"],
     related: [
@@ -1426,7 +1424,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
       "quorum_of_attention",
     ],
     examples: [
-      "If a Governor completes both previous-era category requirements, the Governor is active in the next era's quorum.",
+      "With two qualifying Pools and four qualifying Chamber votes, you need one Pool vote and two Chamber votes.",
     ],
     stages: ["global"],
     links: [
@@ -1435,8 +1433,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Proposition rights",
-    updated: "2026-08-25",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 51,
@@ -1444,11 +1442,10 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Ahead",
     category: "governance",
     short:
-      "You are comfortably above the governing threshold pace for the current era. Status scale: Ahead → Stable → Falling behind → At risk → Losing status.",
+      "You have met both current targets and earned at least one extra credit.",
     long: [
-      "Ahead means you have already met (or are well on track to exceed) the era’s action threshold early, leaving a buffer for the rest of the era.",
-      "Staying Ahead typically requires continuing normal participation through pool votes and chamber votes.",
-      "This status is based on your completed actions vs required actions for the current governing era, not on proposal outcomes.",
+      "The simulator checks the Pool and Chamber targets separately before counting extra credits.",
+      "New qualifying stages can raise the targets. Only the result at era close determines Active status for the next era.",
     ],
     tags: ["status", "governance", "threshold", "governor", "activity"],
     related: [
@@ -1461,7 +1458,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
       "governing_status_losing_status",
     ],
     examples: [
-      "If the era requires 18 actions and you have already completed 20, you’re Ahead.",
+      "With one credit required in each category, one Pool and two Chamber credits put you Ahead.",
     ],
     stages: ["global"],
     links: [
@@ -1470,8 +1467,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "App UX: governing status scale",
-    updated: "2025-12-18",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 52,
@@ -1479,11 +1476,9 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Stable",
     category: "governance",
     short:
-      "You are on pace to meet the governing threshold for the era. Status scale: Ahead → Stable → Falling behind → At risk → Losing status.",
+      "You have met both current targets exactly, including when both targets are zero.",
     long: [
-      "Stable means your completed actions are at or near the required threshold pace, and you are not currently trending toward inactivity for the next era.",
-      "If you stay Stable through the era, you remain counted as an active governor for quorum calculations in the next era.",
-      "This status summarizes action progress for the current era; it can change as time passes and requirements are assessed.",
+      "Your progress can change as more stages qualify. Meeting both targets at era close earns Active status for the next era.",
     ],
     tags: ["status", "governance", "threshold", "governor", "activity"],
     related: [
@@ -1496,7 +1491,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
       "governing_status_losing_status",
     ],
     examples: [
-      "If the era requires 18 actions and you have completed 18, you’re Stable.",
+      "If you need one Pool and two Chamber credits, earning exactly those three makes you Stable.",
     ],
     stages: ["global"],
     links: [
@@ -1505,8 +1500,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "App UX: governing status scale",
-    updated: "2025-12-18",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 53,
@@ -1514,11 +1509,10 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Falling behind",
     category: "governance",
     short:
-      "You are below the desired pace for the era’s governing threshold, but can still recover by completing more actions. Status scale: Ahead → Stable → Falling behind → At risk → Losing status.",
+      "You have completed at least 75% of the current requirements and still need credits in one or both categories.",
     long: [
-      "Falling behind indicates you are not yet at the target action pace for the current era, but your deficit is still manageable.",
-      "To move back toward Stable, complete additional required actions (proposal-pool votes and chamber votes) before the era ends.",
-      "This status is meant to prompt action early enough to avoid becoming At risk.",
+      "Progress counts credits up to each category’s target. Extra votes in a completed category cannot cover a missing vote in the other.",
+      "Check My Governance for voting opportunities in the category you still need.",
     ],
     tags: ["status", "governance", "threshold", "governor", "activity"],
     related: [
@@ -1531,7 +1525,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
       "governing_status_losing_status",
     ],
     examples: [
-      "If the era requires 18 actions and you have completed 14 with little time left, you may be Falling behind.",
+      "One of two Pool credits and both required Chamber credits give 3 of 4, or 75%.",
     ],
     stages: ["global"],
     links: [
@@ -1540,8 +1534,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "App UX: governing status scale",
-    updated: "2025-12-18",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 54,
@@ -1549,11 +1543,10 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "At risk",
     category: "governance",
     short:
-      "You are unlikely to meet the governing threshold without immediate additional actions. Status scale: Ahead → Stable → Falling behind → At risk → Losing status.",
+      "You have completed at least 55% but less than 75% of the current requirements.",
     long: [
-      "At risk means your current action count is far enough below the era requirement that you may lose active governor status for the next era if you do not act.",
-      "To improve: complete additional required actions, such as pool votes and chamber votes, before the era ends.",
-      "This status summarizes your action deficit; it does not imply slashing or permanent removal—only loss of active quorum eligibility in the next era.",
+      "Progress counts credits up to each category’s target. Check which category is short in My Governance.",
+      "If either target remains unmet at era close, you will be inactive next era.",
     ],
     tags: ["status", "governance", "threshold", "governor", "activity"],
     related: [
@@ -1566,7 +1559,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
       "governing_status_losing_status",
     ],
     examples: [
-      "If the era requires 18 actions and you have completed 11, you are At risk unless you catch up.",
+      "One of two Pool credits and the one required Chamber credit give 2 of 3, or about 67%.",
     ],
     stages: ["global"],
     links: [
@@ -1575,20 +1568,18 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "App UX: governing status scale",
-    updated: "2025-12-18",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 55,
     id: "governing_status_losing_status",
     name: "Losing status",
     category: "governance",
-    short:
-      "You are on course to lose active governor status for the next era unless you substantially increase participation now. Status scale: Ahead → Stable → Falling behind → At risk → Losing status.",
+    short: "You have completed less than 55% of the current requirements.",
     long: [
-      "Losing status indicates a severe shortfall against the era action threshold and/or insufficient remaining time to realistically catch up.",
-      "If this remains at era close, you may not be counted as an active governor for quorum calculations in the next era.",
-      "To recover, complete the highest-impact required actions immediately; otherwise you transition out of active quorum eligibility.",
+      "This label describes progress in the current era. Your Active status for this era comes from the previous assessment.",
+      "Each category contributes only up to its target. Meet both by era close to earn Active status for the next era.",
     ],
     tags: ["status", "governance", "threshold", "governor", "activity"],
     related: [
@@ -1601,7 +1592,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
       "governing_status_at_risk",
     ],
     examples: [
-      "If the era requires 18 actions and you have completed 4 near the end of the era, you are Losing status.",
+      "If you need one Pool and one Chamber credit, two Chamber votes alone cover just 1 of 2 requirements, or 50%.",
     ],
     stages: ["global"],
     links: [
@@ -1610,8 +1601,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "App UX: governing status scale",
-    updated: "2025-12-18",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
   {
     ref: 56,
@@ -1838,12 +1829,11 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Governor opportunity exposure",
     category: "governance",
     short:
-      "Minimum time an eligible Pool or Chamber stage must remain actionable before it can create an Active Governor requirement.",
+      "The time a stage must be open to you in its opening era to count toward Active status. The default is 24 hours.",
     long: [
-      "Proposal progression remains immediate when its voting threshold is met. Opportunity exposure is a separate accountability rule.",
-      "An eligible stage counts only after it has remained open for the configured exposure period, currently 24 hours by default.",
-      "A stage that closes before exposure is still valid governance work, but it cannot penalize Governors who had no practical time to participate.",
-      "Proposal authors, Formation team members, and other legally excluded Governors do not receive an obligation for a stage they cannot vote on.",
+      "Exposure starts when the stage opens. Pool grace starts when both proposal thresholds are met. These clocks can overlap.",
+      "You can vote early. That vote earns credit if the stage reaches the required exposure before it closes or the era ends. Changing the ballot adds no extra credit.",
+      "If you cannot legally vote on a stage, it creates no requirement for you. A stage withdrawn before the exposure requirement is met gives neither credit nor a missed vote.",
     ],
     tags: [
       "governor",
@@ -1859,7 +1849,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
       "chamber_vote",
     ],
     examples: [
-      "A Proposal Pool that advances in two hours creates no governing requirement. A Pool that stays open beyond 24 hours can count for eligible Governors.",
+      "A Pool opens on Monday at noon and meets both thresholds at 14:00. With uninterrupted eligibility in the same era, Monday’s ballot earns credit on Tuesday at noon and grace ends at 14:00.",
     ],
     stages: ["global", "pool", "chamber"],
     links: [
@@ -1868,7 +1858,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "/app/my-governance",
       },
     ],
-    source: "Vortex Simulator Phase 94",
-    updated: "2026-08-25",
+    source: "Vortex Simulator Phase 98",
+    updated: "2026-12-22",
   },
 ];
