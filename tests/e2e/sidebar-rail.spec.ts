@@ -968,11 +968,11 @@ test("expanded glass transmits and blurs page colors across themes", async ({
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/vortexopedia");
-  await page.evaluate(() => {
+  await page.locator("#main").evaluate((main) => {
     const sample = document.createElement("div");
     sample.style.cssText =
       "position:fixed;left:144px;top:420px;width:80px;height:240px;background:linear-gradient(#ff2020 50%,#2020ff 50%);pointer-events:none";
-    document.querySelector("#main")!.append(sample);
+    main.append(sample);
   });
   const surface = page.locator(".sidebar__surface");
   for (const theme of ["light", "sky", "night", "fire"]) {
@@ -1182,8 +1182,9 @@ test("keyboard focus reveals labels and mobile keeps a labeled menu", async ({
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/app/feed");
-  await page.keyboard.press("Tab");
   const skipLink = page.getByRole("link", { name: "Skip to content" });
+  await skipLink.waitFor({ state: "attached" });
+  await page.keyboard.press("Tab");
   await expect(skipLink).toBeFocused();
   await expect(skipLink).toBeInViewport();
   await page.keyboard.press("Enter");
@@ -1535,6 +1536,7 @@ for (const width of [390, 1440]) {
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/app/vortexopedia");
+    await page.locator("[data-term-id]").first().waitFor();
     await page.evaluate(() => window.scrollTo(0, 1200));
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(500);
     if (width <= 960)
@@ -1563,6 +1565,7 @@ for (const destination of ["profile", "public identity"] as const) {
       await mockAccount(page);
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/app/vortexopedia");
+      await page.locator("[data-term-id]").first().waitFor();
       await page.evaluate(() => window.scrollTo(0, 1200));
       await expect.poll(() => page.evaluate(() => scrollY)).toBe(1200);
       if (width <= 960) {
