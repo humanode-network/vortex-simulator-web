@@ -14,6 +14,7 @@ import {
 } from "../../src/lib/myGovernanceUi";
 import {
   formatExposurePeriod,
+  forecastGovernorTarget,
   GOVERNOR_OPPORTUNITY_STAGES,
   GOVERNOR_OPPORTUNITY_STATE_OPTIONS,
   getActiveGovernorReasonCopy,
@@ -466,4 +467,58 @@ test("a withdrawn stage acknowledges a ballot without claiming qualifying credit
   expect(result.label).toBe("Closed before exposure");
   expect(result.detail).toContain("ballot was recorded");
   expect(result.detail).toContain("neither a requirement nor credit");
+});
+
+test("pending stages forecast combined exposure across the entire category", () => {
+  const pending = { ...openPool, accountable: false };
+  const pool = { ...target, raw: 4, pending: 2, pendingCompleted: 0 };
+  const forecast = forecastGovernorTarget(pool);
+  expect(forecast).toMatchObject({ required: 2, remaining: 1 });
+  expect(
+    governorOpportunityToFeedItem(pending, { ...targets, pool }).summary,
+  ).toContain("you’ll need 1 more Pool vote.");
+  expect(isOutstandingGovernorOpportunity(pending, { ...targets, pool })).toBe(
+    true,
+  );
+  expect(
+    getGovernorOpportunityStateCopy(pending, { ...targets, pool }).label,
+  ).toBe("Exposure building");
+  const voted = { ...pool, pendingCompleted: 1 };
+  expect(forecastGovernorTarget(voted).remaining).toBe(0);
+  expect(
+    isOutstandingGovernorOpportunity(pending, { ...targets, pool: voted }),
+  ).toBe(false);
+  expect(
+    getGovernorOpportunityStateCopy(pending, { ...targets, pool: voted }).label,
+  ).toBe("Optional vote");
+  expect(governingStatusForCategories([pool])?.label).toBe("Stable");
+});
+
+test("current restrictions and pending tallies suppress prompts without treating a ballot as missed", () => {
+  const item = {
+    ...openPool,
+    exclusionReason: "court_voting_restriction" as const,
+  };
+  const restricted = { ...item, votingRestricted: true };
+  expect(isOutstandingGovernorOpportunity(restricted)).toBe(false);
+  expect(getGovernorOpportunityStateCopy(restricted).label).toBe(
+    "Voting restricted",
+  );
+  expect(isOutstandingGovernorOpportunity(item)).toBe(true);
+  const paused = { ...item, awaitingTally: true };
+  expect(isOutstandingGovernorOpportunity(paused)).toBe(false);
+  expect(
+    getGovernorOpportunityStateCopy({ ...paused, state: "missed" }).label,
+  ).toBe("Awaiting tally");
+  const early = {
+    ...openPool,
+    stage: "vote" as const,
+    votingClosed: true,
+    participated: true,
+    accountable: false,
+  };
+  expect(getGovernorOpportunityStateCopy(early).detail).toContain(
+    "ballot was recorded",
+  );
+  expect(isOutstandingGovernorOpportunity(early)).toBe(false);
 });

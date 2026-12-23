@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   PoolVotingWindow,
   poolGraceSecondsLeft,
+  poolSecondsRemaining,
 } from "../../src/pages/proposals/pool/PoolVotingWindow";
 import type { PoolProposalPageDto } from "../../src/types/api";
 
@@ -18,6 +19,22 @@ test("the Pool countdown includes the last fractional second and stops at the de
   expect(poolGraceSecondsLeft(endsAt, deadline - 1)).toBe(1);
   expect(poolGraceSecondsLeft(endsAt, deadline)).toBe(0);
   expect(poolGraceSecondsLeft(endsAt, deadline + 1)).toBe(0);
+});
+
+test("the server sample ages with elapsed time and survives a local ballot update", () => {
+  const page = {
+    serverNow: new Date(deadline - 300_000).toISOString(),
+    sampledAt: 123,
+    poolGraceEndsAt: endsAt,
+    timeLeft: "5m",
+  };
+  expect(poolSecondsRemaining(page, 123)).toBe(300);
+  const voted = { ...page, viewerVote: "up" };
+  expect(poolSecondsRemaining(voted, 299_124)).toBe(1);
+  expect(poolSecondsRemaining(voted, 300_123)).toBe(0);
+  expect(poolSecondsRemaining({ ...page, timeLeft: "Finalizing" }, 124)).toBe(
+    0,
+  );
 });
 
 test("Pool distinguishes ordinary voting, open grace, and the final check", () => {

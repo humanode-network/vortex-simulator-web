@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { NavigateFunction } from "react-router";
 import { useLocation, useNavigate } from "react-router";
 
@@ -19,6 +25,7 @@ type SyncToCanonicalStageInput = {
   currentSearch?: string;
   navigate: NavigateFunction;
   enforceVisibility?: boolean;
+  isCurrent?: () => boolean;
 };
 
 export function shouldNavigateToCanonicalRoute(
@@ -148,6 +155,7 @@ export async function syncToCanonicalProposalStage(
     return false;
   }
   const status = await apiProposalStatus(input.proposalId);
+  if (input.isCurrent && !input.isCurrent()) return false;
   if (isEmbeddedVetoRouteOverride(input.currentPath, status)) return false;
   if (!shouldNavigateToCanonicalRoute(input.currentPath, status)) return false;
   storeTransitionNotice({
@@ -163,51 +171,41 @@ export function useProposalStageSync(
 ): () => Promise<boolean> {
   const location = useLocation();
   const navigate = useNavigate();
+  const activeLocation = useRef<typeof location | null>(null);
 
-  const syncNow = useCallback(async (): Promise<boolean> => {
-    if (!proposalId) return false;
-    try {
-      return await syncToCanonicalProposalStage({
-        proposalId,
-        currentPath: location.pathname,
-        currentSearch: location.search,
-        navigate,
-        enforceVisibility: false,
-      });
-    } catch {
-      return false;
-    }
-  }, [location.pathname, location.search, navigate, proposalId]);
+  useLayoutEffect(() => {
+    activeLocation.current = location;
+    return () => {
+      activeLocation.current = null;
+    };
+  }, [location]);
 
-  useEffect(() => {
-    if (!proposalId) return;
-    let active = true;
-
-    const poll = async () => {
-      if (!active) return;
+  const syncNow = useCallback(
+    async (enforceVisibility = false): Promise<boolean> => {
+      if (!proposalId || activeLocation.current !== location) return false;
       try {
-        await syncToCanonicalProposalStage({
+        return await syncToCanonicalProposalStage({
           proposalId,
           currentPath: location.pathname,
           currentSearch: location.search,
           navigate,
-          enforceVisibility: true,
+          enforceVisibility,
+          isCurrent: () => activeLocation.current === location,
         });
       } catch {
-        // Route-level loaders already surface user-facing errors.
+        return false;
       }
-    };
+    },
+    [location, navigate, proposalId],
+  );
 
-    void poll();
-    const timer = window.setInterval(() => {
-      void poll();
-    }, PROPOSAL_STAGE_SYNC_INTERVAL_MS);
-
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [location.pathname, location.search, navigate, proposalId]);
+  useEffect(() => {
+    if (!proposalId) return;
+    const poll = () => void syncNow(true);
+    poll();
+    const timer = window.setInterval(poll, PROPOSAL_STAGE_SYNC_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [proposalId, syncNow]);
 
   return syncNow;
 }

@@ -166,8 +166,13 @@ function governanceResponse(url: URL, onEraRoster: boolean) {
   };
 }
 
-async function installFixtures(page: Page, onEraRoster = true) {
-  await page.clock.setFixedTime(new Date("2026-09-10T00:00:00.000Z"));
+async function installFixtures(
+  page: Page,
+  onEraRoster = true,
+  liveClockAt?: Date,
+) {
+  if (liveClockAt) await page.clock.install({ time: liveClockAt });
+  else await page.clock.setFixedTime(new Date("2026-09-10T00:00:00.000Z"));
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/me") {
@@ -330,6 +335,189 @@ test("a Governor outside the opening roster can vote without an assessment", asy
   await expect(
     page.getByText("Counts toward target", { exact: true }),
   ).toHaveCount(0);
+});
+
+test("the dashboard refreshes its result and cutoff at rollover and clears personal results on logout", async ({
+  page,
+}) => {
+  await installFixtures(page, true, new Date("2026-09-18T23:59:30Z"));
+  let era = 4;
+  const deadlines = [
+    "2026-09-19T00:00:00.000Z",
+    "2026-10-19T00:00:00.000Z",
+    "2026-11-18T00:00:00.000Z",
+  ];
+  await page.route("**/api/clock", (route) =>
+    route.fulfill({ json: { currentEra: era, nextEraAt: deadlines[era - 4] } }),
+  );
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), true);
+    return route.fulfill({
+      json: {
+        ...data,
+        eraActivity: { ...data.eraActivity, era: String(era) },
+        rollup: {
+          ...data.rollup,
+          era: era - 1,
+          isActiveNextEra: era === 4,
+          status: era === 4 ? "Stable" : "Losing status",
+        },
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          activeGovernorReason:
+            era === 4 ? "qualified_previous_era" : "missed_pool_requirement",
+        },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await expect(
+    page.getByText("Active Governor this era", { exact: true }),
+  ).toBeVisible();
+  era = 5;
+  await page.clock.fastForward(31000);
+  await expect(
+    page.getByText("Inactive Governor this era", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("main time")).toHaveAttribute(
+    "datetime",
+    deadlines[1],
+  );
+  await page.getByText("Review opportunity history").click();
+  era = 6;
+  await page
+    .getByLabel("Filter governing opportunities by stage")
+    .selectOption("pool");
+  await expect(page.getByText("Era 5 result · Losing status")).toBeVisible();
+  await expect(page.locator("main time")).toHaveAttribute(
+    "datetime",
+    deadlines[2],
+  );
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ json: { authenticated: false } }),
+  );
+  await page.clock.fastForward(61000);
+  await expect(
+    page.getByText("Connect your wallet to view your governance progress."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Inactive Governor this era", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByText("Review opportunity history")).toHaveCount(0);
+});
+
+test("a shifted ledger page recovers without skipping a new row or repeating the last row", async ({
+  page,
+}) => {
+  await installFixtures(page);
+  let first = 1;
+  let era = 4;
+  await page.route("**/api/clock", (route) =>
+    route.fulfill({
+      json: {
+        currentEra: era,
+        nextEraAt:
+          era === 4 ? "2026-09-19T00:00:00.000Z" : "2026-10-19T00:00:00.000Z",
+      },
+    }),
+  );
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    const data = governanceResponse(url, true);
+    const offset = Number(url.searchParams.get("opportunityOffset") ?? 0);
+    const limit = Number(url.searchParams.get("opportunityLimit") ?? 20);
+    const rows = Array.from({ length: era === 4 ? 22 - first : 0 }, (_, i) => ({
+      ...opportunities[0],
+      proposalTitle: `Policy ${i + first}`,
+      proposalId: `p${i + first}`,
+      occurrenceId: `p${i + first}:pool`,
+    }));
+    return route.fulfill({
+      json: {
+        ...data,
+        eraActivity: { ...data.eraActivity, era: String(era) },
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          items: rows.slice(offset, offset + limit),
+          page: {
+            ...data.opportunityAccounting.page,
+            offset,
+            limit,
+            total: rows.length,
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await page.getByText("Review opportunity history").click();
+  await expect(page.getByText("Showing 20 of 21")).toBeVisible();
+  first = 0;
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(page.getByText("Showing 22 of 22")).toBeVisible();
+  await expect(page.getByText("Policy 0", { exact: true })).toBeVisible();
+  await expect(page.getByText("Policy 21", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await page
+    .getByLabel("Filter governing opportunities by stage")
+    .selectOption("pool");
+  await expect(page.getByText("Showing 20 of 22")).toBeVisible();
+  era = 5;
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(page.getByText("Showing 0 of 0")).toBeVisible();
+  await expect(page.getByText("Policy 0", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByLabel("Filter governing opportunities by stage"),
+  ).toHaveValue("pool");
+});
+
+test("two pending Pools surface one potential shortfall without changing current progress", async ({
+  page,
+}) => {
+  await installFixtures(page);
+  let recorded = 0;
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), true);
+    return route.fulfill({
+      json: {
+        ...data,
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          pool: {
+            raw: 4,
+            accountable: 2,
+            completed: 1,
+            required: 1,
+            pending: 2,
+            pendingCompleted: recorded,
+          },
+          items: [0, 1].map((i) => ({
+            ...opportunities[0],
+            accountable: false,
+            participated: i < recorded,
+            proposalTitle: `Pending ${i}`,
+            proposalId: `p${i}`,
+            occurrenceId: `p${i}:pool`,
+          })),
+          page: { ...data.opportunityAccounting.page, total: 2 },
+        },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await expect(
+    page.getByText(/If all count, you’ll need 1 more vote to reach 2/),
+  ).toBeVisible();
+  await expect(page.getByText("Stable", { exact: true })).toBeVisible();
+  await expect(page.locator("#sidebar-urgent-count")).toHaveText(
+    "2 urgent feed items available",
+  );
+  recorded = 1;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText(/If all count, your recorded votes cover the target/),
+  ).toBeVisible();
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
 });
 
 test("Governor opportunity layout remains contained on mobile", async ({

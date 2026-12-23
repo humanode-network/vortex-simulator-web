@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 
 import { loadFeedViewer } from "@/lib/feedUrgent";
 import type { FeedScope } from "@/lib/feedScopeRouting";
@@ -15,6 +15,7 @@ export function useFeedChamberFilters(input: {
   const [viewerGovernorActive, setViewerGovernorActive] = useState(false);
   const [governorOpportunities, setGovernorOpportunities] =
     useState<GovernorOpportunityAccountingDto | null>(null);
+  const [revision, refreshUrgent] = useReducer((value: number) => value + 1, 0);
 
   useEffect(() => {
     let active = true;
@@ -35,32 +36,65 @@ export function useFeedChamberFilters(input: {
       };
     }
     setChambersLoading(true);
-    (async () => {
+    let pending = false;
+    let refreshRequested = false;
+    let previous: string | undefined;
+    const sync = async () => {
+      if (!active) return;
+      if (pending) {
+        // A tab can regain focus while a final tally is still in flight.
+        refreshRequested = true;
+        return;
+      }
+      pending = true;
       try {
         const viewer = await loadFeedViewer(address, feedScope === "urgent");
         if (!active) return;
+        // Keep the loaded pages and scroll position when nothing changed.
+        const snapshot = JSON.stringify(viewer);
+        if (previous === snapshot) return;
+        previous = snapshot;
         setChamberFilters(viewer.chambers);
         setViewerGovernorActive(viewer.isGovernorActive);
         setGovernorOpportunities(viewer.governorOpportunities);
       } catch (error) {
         if (!active) return;
+        previous = undefined;
         setChamberFilters([]);
         setViewerGovernorActive(false);
         setGovernorOpportunities(null);
         onLoadError((error as Error).message);
       } finally {
-        if (active) setChambersLoading(false);
+        pending = false;
+        if (active && refreshRequested) {
+          refreshRequested = false;
+          void sync();
+        } else if (active) setChambersLoading(false);
       }
-    })();
+    };
+    void sync();
+    const refreshVisible = () => {
+      if (!document.hidden) void sync();
+    };
+    let timer: number | undefined;
+    if (feedScope === "urgent") {
+      timer = window.setInterval(refreshVisible, 60_000);
+      window.addEventListener("focus", refreshVisible);
+      document.addEventListener("visibilitychange", refreshVisible);
+    }
     return () => {
       active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshVisible);
+      document.removeEventListener("visibilitychange", refreshVisible);
     };
-  }, [address, feedScope, onLoadError]);
+  }, [address, feedScope, onLoadError, revision]);
 
   return {
     chamberFilters,
     chambersLoading,
     governorOpportunities,
+    refreshUrgent,
     viewerGovernorActive,
   };
 }

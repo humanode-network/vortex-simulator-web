@@ -73,8 +73,6 @@ export function useProposalStageDetails(
   }, [poolId, setProposalData]);
   usePoolRefresh({
     id: poolId,
-    loadInitially: true,
-    endsAt: poolId ? poolPagesById[poolId]?.poolGraceEndsAt : undefined,
     setProposal: updatePool,
     syncStage: syncPoolStage,
   });

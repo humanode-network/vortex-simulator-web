@@ -1,41 +1,52 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import { apiProposalPoolPage } from "@/lib/apiClient";
-import type { PoolProposalPageDto } from "@/types/api";
-import { poolGraceSecondsLeft } from "./PoolVotingWindow";
+import {
+  hasLeftPool,
+  poolSecondsRemaining,
+  type TimedPoolPage,
+} from "./PoolVotingWindow";
+
+export async function loadTimedPoolPage(id: string): Promise<TimedPoolPage> {
+  const page = await apiProposalPoolPage(id);
+  return { ...page, sampledAt: performance.now() };
+}
 
 // Stage sync handles navigation. A grace period can also start or end
 // without a stage change, including when another Governor casts a ballot.
 export function usePoolRefresh({
   id,
-  endsAt,
-  loadInitially = false,
+  initialPage,
   setProposal,
   syncStage,
 }: {
   id?: string;
-  endsAt?: string | null;
-  loadInitially?: boolean;
-  setProposal: (page: PoolProposalPageDto) => void;
-  syncStage: () => Promise<boolean>;
+  initialPage?: TimedPoolPage | null;
+  setProposal: (page: TimedPoolPage) => void;
+  syncStage?: () => Promise<boolean>;
 }) {
+  const getInitial = useEffectEvent(() => initialPage);
   useEffect(() => {
     if (!id) return;
     let active = true;
     let pending = false;
     let timer: number;
+    let page = getInitial();
+    const needsSync = () =>
+      page && (hasLeftPool(page) || poolSecondsRemaining(page) === 0);
     const refresh = async () => {
       if (pending || !active) return;
       pending = true;
       try {
         if (document.hidden) return;
-        if (
-          poolGraceSecondsLeft(endsAt, Date.now()) === 0 &&
-          (await syncStage())
-        )
-          return;
+        const due = needsSync();
+        if (due && (await syncStage?.())) return;
         if (!active) return;
-        const page = await apiProposalPoolPage(id);
+        page = await loadTimedPoolPage(id);
+        if (!active) return;
+        // Historical Pool reads succeed after withdrawal or advancement.
+        // A cleared deadline alone cannot distinguish them from reopening.
+        if (!due && needsSync() && (await syncStage?.())) return;
         if (active) setProposal(page);
       } catch {
         // Keep the last server state through transient poll failures.
@@ -46,12 +57,11 @@ export function usePoolRefresh({
     };
     function schedule() {
       window.clearTimeout(timer);
-      const seconds = poolGraceSecondsLeft(endsAt, Date.now());
+      const seconds = page ? poolSecondsRemaining(page) : null;
       const delay = seconds === 0 ? 7 : Math.min(seconds ?? 30, 30);
       timer = window.setTimeout(refresh, delay * 1000);
     }
-    if (loadInitially || poolGraceSecondsLeft(endsAt, Date.now()) === 0)
-      void refresh();
+    if (!page || needsSync()) void refresh();
     else schedule();
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
@@ -61,5 +71,5 @@ export function usePoolRefresh({
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [id, endsAt, loadInitially, setProposal, syncStage]);
+  }, [id, initialPage?.poolGraceEndsAt, setProposal, syncStage]);
 }

@@ -2,6 +2,7 @@ import { ProposalPoolAttentionStats } from "../pool/ProposalPoolAttentionStats";
 import { StageDataTile } from "@/components/StageDataTile";
 import { Surface } from "@/components/Surface";
 import {
+  hasLeftPool,
   PoolVotingWindow,
   usePoolGraceSecondsLeft,
 } from "../pool/PoolVotingWindow";
@@ -14,9 +15,8 @@ export function ProposalPoolSnapshot({
   pool,
   stats,
 }: ProposalPoolSnapshotProps) {
-  const { upvotes, downvotes, poolGraceEndsAt, thresholdContext, timeLeft } =
-    pool;
-  const secondsLeft = usePoolGraceSecondsLeft(poolGraceEndsAt, timeLeft);
+  const { upvotes, downvotes, poolGraceEndsAt, thresholdContext } = pool;
+  const secondsLeft = usePoolGraceSecondsLeft(pool);
   return (
     <div className="space-y-3">
       <p className="text-sm font-semibold text-text">Quorum of attention</p>
@@ -32,7 +32,9 @@ export function ProposalPoolSnapshot({
         <span className="text-destructive">{downvotes} downvotes</span>
       </Surface>
       <ProposalPoolAttentionStats stats={stats} upvotes={upvotes} />
-      {secondsLeft === 0 ? (
+      {hasLeftPool(pool) ? (
+        <p className="text-center text-sm text-muted">Pool voting has ended.</p>
+      ) : secondsLeft === 0 ? (
         <p className="text-center text-sm text-muted">
           The grace period has ended. Open the proposal to see the latest tally.
         </p>

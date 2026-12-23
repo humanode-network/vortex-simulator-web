@@ -28,7 +28,10 @@ export function GovernorOpportunityRecord({
   const showExposure =
     accounting.onEraRoster !== false &&
     (item.accountable ||
-      (item.canBecomeAccountable && !item.votingClosed && !item.closedAt));
+      (item.canBecomeAccountable &&
+        !item.votingClosed &&
+        !item.awaitingTally &&
+        !item.closedAt));
 
   return (
     <GlassyTile className="grid gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto]">

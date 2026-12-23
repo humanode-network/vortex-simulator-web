@@ -589,6 +589,8 @@ export type GovernorOpportunitySummaryDto = {
   accountable: number;
   completed: number;
   required: number;
+  pending?: number;
+  pendingCompleted?: number;
 };
 export type GovernorOpportunityItemDto = {
   occurrenceId: string;
@@ -603,6 +605,8 @@ export type GovernorOpportunityItemDto = {
   canBecomeAccountable: boolean;
   participated: boolean;
   votingClosed?: boolean;
+  votingRestricted?: boolean;
+  awaitingTally?: boolean;
   openedAt: string;
   accountableAt: string;
   closedAt: string | null;
@@ -909,6 +913,8 @@ export type ProposalAuthoringDetailsDto = {
 };
 
 export type PoolProposalPageDto = {
+  serverNow?: string;
+  currentStage?: string;
   title: string;
   proposer: string;
   proposerId: string;

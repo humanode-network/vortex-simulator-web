@@ -1,5 +1,5 @@
 import { expect, test } from "@rstest/core";
-import { loadUrgentFeed } from "../../src/lib/feedUrgent";
+import { loadFeedViewer, loadUrgentFeed } from "../../src/lib/feedUrgent";
 import type {
   FeedItemDto,
   GovernorOpportunityAccountingDto,
@@ -227,6 +227,92 @@ test("a stalled source cursor fails explicitly without mutating retry state", as
       ).rejects.toThrow("could not advance");
       const streams = page.continuation!.streams;
       expect(streams[streams.length - 1].cursor).toBe("stalled");
+    },
+  );
+});
+
+test("the badge finds a needed Chamber ballot after 50 optional Pool votes", async () => {
+  const first = accounting(0);
+  first.pool = {
+    raw: 75,
+    accountable: 75,
+    required: 25,
+    completed: 25,
+    pending: 0,
+  };
+  first.chamber = {
+    raw: 1,
+    accountable: 1,
+    required: 1,
+    completed: 0,
+    pending: 0,
+  };
+  first.page = { ...first.page, total: 51, limit: 50 };
+  first.items = Array.from({ length: 50 }, (_, i) => accounting(i).items[0]);
+  const second: GovernorOpportunityAccountingDto = {
+    ...first,
+    page: { ...first.page, offset: 50 },
+    items: [
+      { ...accounting(50).items[0], stage: "vote", proposalStage: "vote" },
+    ],
+  };
+  await withApi(
+    (url) =>
+      url.pathname === "/api/my-governance"
+        ? {
+            opportunityAccounting:
+              url.searchParams.get("opportunityOffset") === "50"
+                ? second
+                : first,
+          }
+        : { items: [] },
+    async (requests) => {
+      const badge = await loadUrgentFeed({
+        ...input,
+        limit: 30,
+        fillOpportunityPages: true,
+        governorOpportunities: first,
+      });
+      expect(badge.items.map((row) => row.stage)).toEqual(["vote"]);
+      expect(badge.hasMore).toBe(false);
+      expect(
+        requests.filter((url) => url.pathname === "/api/feed"),
+      ).toHaveLength(5);
+      expect(
+        requests.filter((url) => url.pathname === "/api/my-governance"),
+      ).toHaveLength(1);
+    },
+  );
+});
+
+test("urgent continuations replace old opportunities after rollover even with equal totals", async () => {
+  let era = "8";
+  await withApi(
+    (url) => {
+      if (url.pathname !== "/api/my-governance") return { items: [] };
+      const offset = Number(url.searchParams.get("opportunityOffset"));
+      const page = accounting(offset);
+      page.items = page.items.map((row) => ({
+        ...row,
+        proposalTitle: `Era ${era}`,
+      }));
+      return { eraActivity: { era }, opportunityAccounting: page };
+    },
+    async (requests) => {
+      const info = await loadFeedViewer(viewer, true);
+      const result = await loadUrgentFeed({ ...input, ...info });
+      era = "9";
+      const fresh = await loadUrgentFeed({
+        ...input,
+        ...info,
+        continuation: result.continuation!,
+      });
+      expect(fresh.items.map((row) => row.title)).toEqual(["Era 9", "Era 9"]);
+      expect(
+        requests
+          .filter((url) => url.pathname === "/api/my-governance")
+          .map((url) => url.searchParams.get("opportunityOffset")),
+      ).toEqual([null, "2", "0"]);
     },
   );
 });

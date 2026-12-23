@@ -6,6 +6,7 @@ import type {
   GovernorOpportunityItemDto,
   GovernorOpportunityStageDto,
   GovernorOpportunityStateDto,
+  GovernorOpportunitySummaryDto,
 } from "@/types/api";
 import type { GlassyStatusTone } from "@/components/GlassySection";
 import { formatChamberLabel } from "@/lib/chamberUi";
@@ -109,18 +110,34 @@ type OpportunityTargets = Pick<
   "pool" | "chamber" | "onEraRoster"
 >;
 
-// A pending stage can raise its category target when it reaches exposure.
-// Always use the full category summary, even on a filtered ledger page.
+// The server computes pending totals across the whole category. Visible rows
+// can be filtered or paginated, so counting them here would understate risk.
+export function forecastGovernorTarget(
+  category: GovernorOpportunitySummaryDto,
+  fallbackPending = 0,
+) {
+  const pending = category.pending ?? fallbackPending;
+  const recorded = category.pendingCompleted ?? 0;
+  const required = pending
+    ? Math.ceil((category.accountable + pending) / 3)
+    : category.required;
+  return {
+    pending,
+    recorded,
+    required,
+    remaining: Math.max(0, required - category.completed - recorded),
+  };
+}
+
 function targetMet(
   item: GovernorOpportunityItemDto,
   targets?: OpportunityTargets,
 ) {
   const category = item.stage === "pool" ? targets?.pool : targets?.chamber;
   if (!category) return false;
-  const required = item.accountable
-    ? category.required
-    : Math.ceil((category.accountable + 1) / 3);
-  return category.completed >= required;
+  return item.accountable
+    ? category.completed >= category.required
+    : forecastGovernorTarget(category, 1).remaining === 0;
 }
 
 export function getGovernorOpportunityStateCopy(
@@ -132,10 +149,36 @@ export function getGovernorOpportunityStateCopy(
   tone: GlassyStatusTone;
 } {
   const state = OPPORTUNITY_STATE_COPY[item.state];
+  if (item.awaitingTally && item.state !== "excluded") {
+    return {
+      label: "Awaiting tally",
+      detail: item.participated
+        ? "Your vote was recorded. Pool voting is paused for the final count."
+        : "Pool voting is paused for the final count. Voting may reopen if support has fallen.",
+      tone: "neutral",
+    };
+  }
   if (item.state === "available" && item.votingClosed) {
+    if (item.participated) {
+      return {
+        label: "Vote recorded",
+        detail:
+          "Your ballot was recorded before voting closed. The decision is awaiting finalization.",
+        tone: "neutral",
+      };
+    }
     return {
       label: "Voting closed",
       detail: "Voting has ended. The decision is awaiting finalization.",
+      tone: "neutral",
+    };
+  }
+  if (item.state === "available" && item.votingRestricted) {
+    return {
+      label: "Voting restricted",
+      detail: item.participated
+        ? "Your ballot was recorded. A Court restriction currently prevents changes."
+        : "A Court restriction currently prevents you from voting on this proposal.",
       tone: "neutral",
     };
   }
@@ -158,7 +201,7 @@ export function getGovernorOpportunityStateCopy(
         label: "Action recorded",
         detail: item.canBecomeAccountable
           ? "Your vote will count if this stage remains open through the exposure period."
-          : "Your vote was recorded. This stage cannot reach its exposure period before the era ends.",
+          : "Your vote was recorded. The voting deadline or era cutoff leaves too little time for it to count.",
         tone: "ok",
       };
     }
@@ -167,15 +210,16 @@ export function getGovernorOpportunityStateCopy(
         ...state,
         label: "Available, not counted",
         detail:
-          "You can still vote. There is not enough actionable time left in this era for the stage to count toward Active status.",
+          "You can still vote. There is not enough actionable time before the voting deadline or era cutoff to earn participation credit.",
         tone: "neutral",
       };
     }
     if (targetMet(item, targets)) {
       return {
         label: "Optional vote",
-        detail:
-          "You have met this category’s current target. You can still vote on the proposal.",
+        detail: item.accountable
+          ? "You have met this category’s current target. You can still vote on the proposal."
+          : "If all pending stages count, your recorded votes cover the target. You can still vote.",
         tone: "ok",
       };
     }
@@ -278,9 +322,28 @@ export function isOutstandingGovernorOpportunity(
     item.state === "available" &&
     targets?.onEraRoster !== false &&
     !item.votingClosed &&
+    !item.votingRestricted &&
+    !item.awaitingTally &&
     !item.participated &&
     (item.accountable || item.canBecomeAccountable) &&
     !targetMet(item, targets)
+  );
+}
+
+// A change at the head of an offset-based ledger can duplicate the tail
+// indefinitely. Callers must also compare the response eras before appending.
+export function canAppendGovernorOpportunities(
+  current: GovernorOpportunityAccountingDto,
+  fresh: GovernorOpportunityAccountingDto,
+) {
+  const seen = new Set(current.items.map((row) => row.occurrenceId));
+  return (
+    fresh.page.offset === current.items.length &&
+    fresh.page.total === current.page.total &&
+    fresh.page.stage === current.page.stage &&
+    fresh.page.state === current.page.state &&
+    fresh.items.length > 0 &&
+    fresh.items.every((row) => !seen.has(row.occurrenceId))
   );
 }
 
@@ -307,6 +370,16 @@ export function governorOpportunityToFeedItem(
 ): FeedItemDto {
   const state = getGovernorOpportunityStateCopy(item, targets);
   const actionable = isOutstandingGovernorOpportunity(item, targets);
+  const category = item.stage === "pool" ? targets?.pool : targets?.chamber;
+  const forecast =
+    category && !item.accountable && actionable
+      ? forecastGovernorTarget(category)
+      : null;
+  const voteType = item.stage === "pool" ? "Pool" : "Chamber";
+  const detail =
+    forecast && forecast.pending > 1
+      ? `If all ${forecast.pending} pending stages count, you’ll need ${forecast.remaining} more ${voteType} ${forecast.remaining === 1 ? "vote" : "votes"}. You can vote now.`
+      : state.detail;
   const timing =
     actionable && !item.accountable
       ? ` Exposure is due at ${formatDateTime(item.accountableAt)}.`
@@ -320,7 +393,7 @@ export function governorOpportunityToFeedItem(
     ]),
     stage: item.stage,
     summaryPill: state.label,
-    summary: `${state.detail}${timing}`,
+    summary: `${detail}${timing}`,
     actionable,
     ctaPrimary: "Open proposal",
     href: getProposalHrefForStage(item.proposalId, item.proposalStage),

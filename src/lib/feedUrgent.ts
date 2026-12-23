@@ -11,6 +11,8 @@ import {
 } from "./feedScopeRouting";
 import { toGovernorAwareUrgentItems } from "./feedUi";
 import {
+  canAppendGovernorOpportunities,
+  forecastGovernorTarget,
   governorOpportunityToFeedItem,
   mergeGovernorOpportunityPages,
 } from "./governorOpportunityUi";
@@ -21,21 +23,76 @@ import type {
 
 const OPPORTUNITY_PAGE_SIZE = 50;
 
-export type UrgentFeedContinuation = {
+type ViewerAccounting = GovernorOpportunityAccountingDto & { era?: string };
+type OpportunityPages = {
+  accounting: ViewerAccounting | null;
+  opportunityOffset: number | null;
+};
+
+export type UrgentFeedContinuation = OpportunityPages & {
   events: FeedItemDto[];
   streams: Array<{ request: FeedQueryInput; cursor: string | null }>;
-  accounting: GovernorOpportunityAccountingDto | null;
-  opportunityOffset: number | null;
 };
 
 function nextOpportunityOffset(
   accounting: GovernorOpportunityAccountingDto | null,
 ) {
-  if (!accounting) return null;
+  if (!accounting || accounting.onEraRoster === false) return null;
+  const satisfied = [accounting.pool, accounting.chamber].every(
+    (category) =>
+      category.pending !== undefined &&
+      category.completed >= category.required &&
+      forecastGovernorTarget(category).remaining === 0,
+  );
+  if (satisfied) return null;
   const offset = accounting.page.offset + accounting.items.length;
   return accounting.items.length > 0 && offset < accounting.page.total
     ? offset
     : null;
+}
+
+function viewerAccounting(
+  governance: Awaited<ReturnType<typeof apiMyGovernance>>,
+) {
+  return governance.opportunityAccounting
+    ? { ...governance.opportunityAccounting, era: governance.eraActivity?.era }
+    : null;
+}
+
+async function nextGovernorPage(
+  previous: OpportunityPages,
+): Promise<OpportunityPages> {
+  const { accounting: current, opportunityOffset } = previous;
+  if (!current || opportunityOffset === null) return previous;
+  const fetchPage = async (offset: number) =>
+    viewerAccounting(
+      await apiMyGovernance({
+        opportunityState: "available",
+        opportunityOffset: offset,
+        opportunityLimit: current.page.limit,
+      }),
+    );
+  const fresh = await fetchPage(opportunityOffset);
+  if (!fresh) return { accounting: null, opportunityOffset: null };
+  if (
+    (current.era !== undefined && current.era !== fresh.era) ||
+    !canAppendGovernorOpportunities(current, fresh)
+  ) {
+    const first = await fetchPage(0);
+    if (first && first.page.offset !== 0) {
+      throw new Error(
+        "Governing opportunities could not advance. Please try again.",
+      );
+    }
+    return {
+      accounting: first,
+      opportunityOffset: nextOpportunityOffset(first),
+    };
+  }
+  return {
+    accounting: mergeGovernorOpportunityPages(current, fresh),
+    opportunityOffset: nextOpportunityOffset(fresh),
+  };
 }
 
 export async function loadFeedViewer(
@@ -62,7 +119,7 @@ export async function loadFeedViewer(
     ],
     isGovernorActive: Boolean(profile.governorActive),
     governorOpportunities: includeOpportunities
-      ? (governance.opportunityAccounting ?? null)
+      ? viewerAccounting(governance)
       : null,
   };
 }
@@ -74,6 +131,7 @@ export async function loadUrgentFeed(input: {
   isGovernorActive: boolean;
   governorOpportunities: GovernorOpportunityAccountingDto | null;
   continuation?: UrgentFeedContinuation;
+  fillOpportunityPages?: boolean;
 }) {
   let continuation = input.continuation;
   if (!continuation) {
@@ -100,7 +158,7 @@ export async function loadUrgentFeed(input: {
     const buffered = urgentItems(continuation, input);
     if (buffered.length < input.limit) {
       const previous = continuation;
-      const [streams, governance] = await Promise.all([
+      const [streams, opportunities] = await Promise.all([
         Promise.all(
           previous.streams.map(async (stream) => {
             if (!stream.cursor) return { stream, items: [] as FeedItemDto[] };
@@ -118,39 +176,40 @@ export async function loadUrgentFeed(input: {
             };
           }),
         ),
-        previous.opportunityOffset === null
-          ? null
-          : apiMyGovernance({
-              opportunityState: "available",
-              opportunityOffset: previous.opportunityOffset,
-              opportunityLimit:
-                input.governorOpportunities?.page.limit ??
-                OPPORTUNITY_PAGE_SIZE,
-            }),
+        nextGovernorPage(previous),
       ]);
-      const accounting = governance?.opportunityAccounting ?? null;
-      const opportunityOffset = nextOpportunityOffset(accounting);
-      if (
-        opportunityOffset !== null &&
-        previous.opportunityOffset !== null &&
-        opportunityOffset <= previous.opportunityOffset
-      ) {
-        throw new Error(
-          "Governing opportunities could not advance. Please try again.",
-        );
-      }
       continuation = {
         events: [...previous.events, ...streams.flatMap((page) => page.items)],
         streams: streams.map((page) => page.stream),
-        accounting:
-          previous.accounting && accounting
-            ? mergeGovernorOpportunityPages(previous.accounting, accounting)
-            : (accounting ?? previous.accounting),
-        opportunityOffset,
+        accounting: opportunities.accounting,
+        opportunityOffset: opportunities.opportunityOffset,
       };
     }
   }
-  const available = urgentItems(continuation, input);
+  let available = urgentItems(continuation, input);
+  // A page of "available" ballots can be entirely optional. The badge has
+  // no Load more control, so fill its count from later opportunity pages
+  // without repeatedly downloading unrelated event streams.
+  let restarted = false;
+  while (
+    continuation.opportunityOffset !== null &&
+    (available.length === 0 ||
+      (input.fillOpportunityPages && available.length < input.limit))
+  ) {
+    const next = await nextGovernorPage(continuation);
+    if (
+      next.opportunityOffset !== null &&
+      next.opportunityOffset <= continuation.opportunityOffset
+    ) {
+      if (restarted)
+        throw new Error(
+          "Governing opportunities could not advance. Please try again.",
+        );
+      restarted = true;
+    }
+    continuation = { ...continuation, ...next };
+    available = urgentItems(continuation, input);
+  }
   const hasMore =
     available.length > input.limit ||
     continuation.streams.some((stream) => Boolean(stream.cursor)) ||

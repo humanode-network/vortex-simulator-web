@@ -4,11 +4,7 @@ import { useParams, useSearchParams } from "react-router";
 import { ProposalPageHeader } from "@/components/ProposalPageHeader";
 import { SectionHeader } from "@/components/SectionHeader";
 import { VoteButton } from "@/components/VoteButton";
-import {
-  apiPoolVote,
-  apiProposalPoolPage,
-  getApiErrorPayload,
-} from "@/lib/apiClient";
+import { apiPoolVote, getApiErrorPayload } from "@/lib/apiClient";
 import { getPoolProposalListStats } from "@/lib/proposalListUi";
 import {
   getProposalPoolVotingGate,
@@ -36,9 +32,10 @@ import { ReturnProposalToDraftAction } from "./pool/ReturnProposalToDraftAction"
 import {
   PoolVotingWindow,
   usePoolGraceSecondsLeft,
-  poolGraceSecondsLeft,
+  poolSecondsRemaining,
+  hasLeftPool,
 } from "./pool/PoolVotingWindow";
-import { usePoolRefresh } from "./pool/usePoolRefresh";
+import { loadTimedPoolPage, usePoolRefresh } from "./pool/usePoolRefresh";
 
 const ProposalPP: React.FC = () => {
   const { id } = useParams();
@@ -65,26 +62,24 @@ function PoolPage({ id }: { id?: string }) {
     timelineError,
   } = useProposalPageData({
     id,
-    loadPage: apiProposalPoolPage,
+    loadPage: loadTimedPoolPage,
     pageErrorFallback: "Failed to load proposal",
   });
   const auth = useAuth();
   const syncProposalStage = useProposalStageSync(id);
   const transitionNotice = useProposalTransitionNotice();
-  const secondsLeft = usePoolGraceSecondsLeft(
-    proposal?.poolGraceEndsAt,
-    proposal?.timeLeft,
-  );
+  const secondsLeft = usePoolGraceSecondsLeft(proposal);
   const awaitingTally = secondsLeft === 0;
+  const readOnly = snapshot || Boolean(proposal && hasLeftPool(proposal));
   usePoolRefresh({
     id: proposal && !snapshot && !voteSubmitting ? id : undefined,
-    endsAt: proposal?.poolGraceEndsAt,
+    initialPage: proposal,
     setProposal,
     syncStage: syncProposalStage,
   });
   useEffect(() => {
-    if (awaitingTally || snapshot) setShowRules(false);
-  }, [awaitingTally, snapshot]);
+    if (awaitingTally || readOnly) setShowRules(false);
+  }, [awaitingTally, readOnly]);
 
   if (!proposal) {
     return (
@@ -109,8 +104,8 @@ function PoolPage({ id }: { id?: string }) {
   const stats = getPoolProposalListStats(proposal);
   const disabled = !votingGate.allowed || awaitingTally || voteSubmitting;
   const handleConfirmPoolVote = async () => {
-    if (!id || !pendingAction || disabled || snapshot) return;
-    if (poolGraceSecondsLeft(proposal.poolGraceEndsAt, Date.now()) === 0) {
+    if (!id || !pendingAction || disabled || readOnly) return;
+    if (poolSecondsRemaining(proposal) === 0) {
       setLateVote(true);
       setShowRules(false);
       return;
@@ -134,7 +129,7 @@ function PoolPage({ id }: { id?: string }) {
       });
       setShowRules(false);
       if (result.poolGraceEndsAt === undefined) {
-        const latest = await apiProposalPoolPage(id).catch(() => null);
+        const latest = await loadTimedPoolPage(id).catch(() => null);
         if (latest) setProposal(latest);
       }
     } catch (error) {
@@ -150,7 +145,7 @@ function PoolPage({ id }: { id?: string }) {
               ? conflict.endedAt
               : proposal.poolGraceEndsAt,
         });
-        const latest = await apiProposalPoolPage(id).catch(() => null);
+        const latest = await loadTimedPoolPage(id).catch(() => null);
         if (latest) setProposal(latest);
         return;
       }
@@ -172,7 +167,7 @@ function PoolPage({ id }: { id?: string }) {
           chamber={proposal.chamber}
           proposer={proposal.proposer}
           actions={
-            viewerIsProposer && id && !snapshot && !awaitingTally ? (
+            viewerIsProposer && id && !readOnly && !awaitingTally ? (
               <ReturnProposalToDraftAction
                 proposalId={id}
                 onStageChanged={syncProposalStage}
@@ -180,7 +175,7 @@ function PoolPage({ id }: { id?: string }) {
             ) : undefined
           }
         >
-          {snapshot ? (
+          {readOnly ? (
             <p className="text-center text-sm text-muted">
               Pool voting has ended.
             </p>
@@ -191,17 +186,17 @@ function PoolPage({ id }: { id?: string }) {
               thresholdContext={proposal.thresholdContext}
             />
           )}
-          {!snapshot && proposal.viewerVote ? (
+          {!readOnly && proposal.viewerVote ? (
             <p className="text-center text-sm font-medium text-text">
               Your vote · {proposal.viewerVote === "up" ? "Upvote" : "Downvote"}
             </p>
           ) : null}
-          {!snapshot && lateVote ? (
+          {!readOnly && lateVote ? (
             <p role="alert" className="text-center text-sm text-destructive">
               The grace period ended before your vote was recorded.
             </p>
           ) : null}
-          {!snapshot && !awaitingTally ? (
+          {!readOnly && !awaitingTally ? (
             <div className="flex flex-wrap items-center justify-center gap-4">
               <VoteButton
                 size="lg"
@@ -243,7 +238,7 @@ function PoolPage({ id }: { id?: string }) {
               />
             </div>
           ) : null}
-          {viewerIsProposer && !snapshot && !awaitingTally ? (
+          {viewerIsProposer && !readOnly && !awaitingTally ? (
             <p className="text-center text-sm text-muted">
               You cannot vote on your own proposal.
             </p>

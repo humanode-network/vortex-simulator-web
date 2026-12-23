@@ -366,18 +366,11 @@ test("a late ballot reports the server rejection and the page follows a successf
   ).toBeVisible();
 });
 
-test("an expanded Pool card shows grace and refreshes the tally at expiry", async ({
-  page,
-}) => {
-  const start = new Date("2026-08-27T09:00:00Z");
-  await page.clock.install({ time: start });
-  const pool: PoolProposalPageDto = {
-    ...poolPage,
-    poolGraceEndsAt: new Date(start.getTime() + 60_000).toISOString(),
-    timeLeft: "1m",
-  };
-  await installProposalFixtures(page, { viewer: other, pool });
-  const item: ProposalListItemDto = {
+function graceListItem(
+  pool: PoolProposalPageDto,
+  start: Date,
+): ProposalListItemDto {
+  return {
     ...poolPage,
     id: proposalId,
     stage: "pool",
@@ -396,6 +389,20 @@ test("an expanded Pool card shows grace and refreshes the tally at expiry", asyn
     ctaPrimary: "Open",
     ctaSecondary: "",
   };
+}
+
+test("an expanded Pool card shows grace and refreshes the tally at expiry", async ({
+  page,
+}) => {
+  const start = new Date("2026-08-27T09:00:00Z");
+  await page.clock.install({ time: start });
+  const pool: PoolProposalPageDto = {
+    ...poolPage,
+    poolGraceEndsAt: new Date(start.getTime() + 60_000).toISOString(),
+    timeLeft: "1m",
+  };
+  await installProposalFixtures(page, { viewer: other, pool });
+  const item = graceListItem(pool, start);
   await page.route("**/api/proposals", (route) =>
     route.fulfill({ json: { items: [item] } }),
   );
@@ -413,6 +420,205 @@ test("an expanded Pool card shows grace and refreshes the tally at expiry", asyn
   await expect(page.getByText(/Meeting both thresholds/)).toBeVisible();
   await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(page.getByText("0 upvotes", { exact: true })).toBeVisible();
+});
+
+test("a fast device clock cannot close grace or prevent a valid ballot", async ({
+  page,
+}) => {
+  const start = Date.parse("2026-08-27T09:00:00Z");
+  await page.clock.install({ time: new Date(start + 6 * 60_000) });
+  const pool: PoolProposalPageDto = {
+    ...poolPage,
+    serverNow: new Date(start).toISOString(),
+    currentStage: "pool",
+    poolGraceEndsAt: new Date(start + 5 * 60_000).toISOString(),
+    timeLeft: "5m",
+  };
+  await installProposalFixtures(page, {
+    viewer: other,
+    pool,
+    onCommand() {
+      pool.viewerVote = "up";
+      pool.upvotes++;
+    },
+  });
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  await expect(page.getByRole("timer")).toHaveText(/^00:0[45]:/);
+  await page.getByRole("button", { name: /Upvote/ }).click();
+  const rules = page.getByRole("dialog", { name: "Pool rules" });
+  await rules.getByRole("checkbox").check();
+  await rules.getByRole("button", { name: "Confirm upvote" }).click();
+  await expect(page.getByText("Your vote · Upvote")).toBeVisible();
+  pool.serverNow = pool.poolGraceEndsAt!;
+  pool.timeLeft = "Finalizing";
+  await page.clock.fastForward(5 * 60_000);
+  await expect(page.getByText(/voting paused/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Upvote|Downvote/ }),
+  ).toHaveCount(0);
+});
+
+for (const stage of ["vote", "failed"] as const) {
+  test(`an expanded Pool detects the current ${stage} stage after grace is cleared`, async ({
+    page,
+  }) => {
+    const start = new Date("2026-08-27T09:00:00Z");
+    await page.clock.install({ time: start });
+    const pool: PoolProposalPageDto = {
+      ...poolPage,
+      currentStage: "pool",
+      poolGraceEndsAt: new Date(start.getTime() + 60_000).toISOString(),
+      timeLeft: "1m",
+    };
+    await installProposalFixtures(page, { viewer: other, pool });
+    const item = graceListItem(pool, start);
+    await page.route("**/api/proposals", (route) =>
+      route.fulfill({ json: { items: [item] } }),
+    );
+    await page.route(`**/api/proposals/${proposalId}/chamber`, (route) =>
+      route.fulfill({
+        json: {
+          ...poolPage,
+          votes: { yes: 0, no: 0, abstain: 0 },
+          quorumNeeded: 2,
+          passingRule: "Two thirds",
+        },
+      }),
+    );
+    await page.goto("/app/proposals");
+    const row = page.getByRole("button", { name: /Revision-safe policy/ });
+    await expect(row).toBeVisible();
+    if (stage === "failed") {
+      await row.click();
+      await expect(page.getByRole("timer")).toBeVisible();
+    } else {
+      await page.clock.fastForward(61_000);
+    }
+    pool.currentStage = stage;
+    pool.poolGraceEndsAt = null;
+    pool.timeLeft = "Not timed";
+    item.stage = stage;
+    item.summaryPill = stage === "failed" ? "Finished" : "Chamber vote";
+    item.poolGraceEndsAt = null;
+    item.href = `/app/proposals/${proposalId}/${stage === "failed" ? "finished" : "chamber"}`;
+    if (stage === "vote") await row.click();
+    else await page.clock.fastForward(31_000);
+    if (stage === "vote")
+      await expect(page.getByText("Vote snapshot")).toBeVisible();
+    else await expect(row).toHaveCount(0);
+    await expect(page.getByText(/Meeting both thresholds/)).toHaveCount(0);
+  });
+}
+
+test("a delayed final tally cannot redirect a viewer who has left the proposal", async ({
+  page,
+}) => {
+  const start = new Date("2026-08-27T09:00:00Z");
+  await page.clock.install({ time: start });
+  const pool = {
+    ...poolPage,
+    poolGraceEndsAt: new Date(start.getTime() + 60_000).toISOString(),
+    timeLeft: "1m",
+  };
+  await installProposalFixtures(page, { viewer: other, pool });
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  await expect(page.getByRole("timer")).toBeVisible();
+  const status = `**/api/proposals/${proposalId}/status`;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(status, async (route) => {
+    await held;
+    await route.fulfill({
+      json: {
+        ...statusFor("pool"),
+        canonicalStage: "vote",
+        canonicalRoute: `/app/proposals/${proposalId}/chamber`,
+      },
+    });
+  });
+  const pending = page.waitForRequest(status);
+  await page.clock.fastForward(61_000);
+  await pending;
+  await page.locator('.sidebar__nav a[href="/app/proposals"]').first().click();
+  await expect(
+    page.getByText("Create proposal", { exact: true }),
+  ).toBeVisible();
+  const response = page.waitForResponse(status);
+  release();
+  await (await response).finished();
+  await page.clock.runFor(250);
+  await expect(page).toHaveURL("/app/proposals");
+});
+
+test("Urgent drops the expanded Pool when voting closes, then shows a reopened Pool on focus", async ({
+  page,
+}) => {
+  const start = Date.parse("2026-08-27T09:00:00Z");
+  await page.clock.install({ time: new Date(start) });
+  const pool: PoolProposalPageDto = {
+    ...poolPage,
+    currentStage: "pool",
+    poolGraceEndsAt: new Date(start + 30_000).toISOString(),
+    timeLeft: "1m",
+  };
+  await installProposalFixtures(page, { viewer: other, pool });
+  const opportunity = {
+    occurrenceId: "pool:revision-safe-policy",
+    proposalId,
+    proposalTitle: pool.title,
+    chamberId: "general",
+    chamberTitle: "General",
+    proposalStage: "pool",
+    stage: "pool",
+    state: "available",
+    accountable: true,
+    canBecomeAccountable: true,
+    participated: false,
+    openedAt: new Date(start - 2 * 86_400_000).toISOString(),
+    accountableAt: new Date(start - 86_400_000).toISOString(),
+    closedAt: null,
+    exclusionReason: null,
+    votingClosed: false,
+  };
+  await page.route("**/api/my-governance*", (route) =>
+    route.fulfill({
+      json: {
+        myChamberIds: ["general"],
+        opportunityAccounting: {
+          onEraRoster: true,
+          exposureSeconds: 86400,
+          activeGovernorReason: "qualified_previous_era",
+          pool: { raw: 1, accountable: 1, completed: 0, required: 1 },
+          chamber: { raw: 0, accountable: 0, completed: 0, required: 0 },
+          items: [opportunity],
+          page: {
+            offset: 0,
+            limit: 50,
+            total: 1,
+            stage: null,
+            state: "available",
+          },
+        },
+      },
+    }),
+  );
+  await page.goto("/app/feed");
+  const row = page.getByRole("button", { name: /Revision-safe policy/ });
+  await row.click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  opportunity.votingClosed = true;
+  pool.timeLeft = "Finalizing";
+  await page.clock.fastForward(31_000);
+  await expect(row).toHaveCount(0);
+  opportunity.votingClosed = false;
+  pool.poolGraceEndsAt = null;
+  pool.timeLeft = "Not timed";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await row.click();
+  await expect(page.getByText(/Meeting both thresholds/)).toBeVisible();
+  await expect(page.getByText(/The grace period has ended/)).toHaveCount(0);
 });
 
 test("a historical Pool view has no live voting or return controls", async ({

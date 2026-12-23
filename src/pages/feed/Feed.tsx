@@ -30,6 +30,7 @@ const Feed: React.FC = () => {
     chamberFilters,
     chambersLoading,
     governorOpportunities,
+    refreshUrgent,
     viewerGovernorActive,
   } = useFeedChamberFilters({
     address: auth.address,
@@ -66,6 +67,12 @@ const Feed: React.FC = () => {
   const toggle = (key: string) => {
     setExpandedKey((curr) => (curr === key ? null : key));
   };
+  const syncUrgentPool = useCallback(async () => {
+    if (expandedKey) dismissItem(expandedKey);
+    setExpandedKey(null);
+    refreshUrgent();
+    return true;
+  }, [dismissItem, expandedKey, refreshUrgent]);
   const {
     chamberPagesById,
     chamberVetoPagesById,
@@ -73,7 +80,11 @@ const Feed: React.FC = () => {
     finishedPagesById,
     formationPagesById,
     poolPagesById,
-  } = useFeedDetailPages({ expandedKey, feedItems });
+  } = useFeedDetailPages({
+    expandedKey,
+    feedItems,
+    syncPoolStage: feedScope === "urgent" ? syncUrgentPool : undefined,
+  });
 
   const handleInviteAction = useCallback(
     async (item: FeedItemDto, action: "accept" | "decline") => {

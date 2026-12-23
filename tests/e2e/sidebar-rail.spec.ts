@@ -1318,6 +1318,8 @@ for (const failRefresh of [false, true]) {
       } else await route.fallback();
     });
     await page.goto("/app/vortexopedia");
+    // Let the initial wallet check finish before holding the next refresh.
+    await accountTrigger(page).waitFor();
     await expect(accountTrigger(page)).toBeEnabled();
     holdNext = true;
     await page.clock.fastForward(60000);

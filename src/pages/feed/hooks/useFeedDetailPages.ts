@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   feedItemKey,
@@ -11,22 +11,24 @@ import {
   apiProposalCitizenVetoPage,
   apiProposalFinishedPage,
   apiProposalFormationPage,
-  apiProposalPoolPage,
 } from "@/lib/apiClient";
+import { usePoolRefresh } from "@/pages/proposals/pool/usePoolRefresh";
 import type {
   ChamberVetoProposalPageDto,
   CitizenVetoProposalPageDto,
   FeedItemDto,
+  PoolProposalPageDto,
   ProposalFinishedPageDto,
 } from "@/types/api";
 
 export function useFeedDetailPages(input: {
   expandedKey: string | null;
   feedItems: FeedItemDto[] | null;
+  syncPoolStage?: () => Promise<boolean>;
 }) {
-  const { expandedKey, feedItems } = input;
+  const { expandedKey, feedItems, syncPoolStage } = input;
   const [poolPagesById, setPoolPagesById] = useState<
-    Record<string, import("@/types/api").PoolProposalPageDto | undefined>
+    Record<string, PoolProposalPageDto | undefined>
   >({});
   const [chamberPagesById, setChamberPagesById] = useState<
     Record<string, import("@/types/api").ChamberProposalPageDto | undefined>
@@ -44,12 +46,28 @@ export function useFeedDetailPages(input: {
     Record<string, ProposalFinishedPageDto | undefined>
   >({});
 
-  useEffect(() => {
-    if (!expandedKey || !feedItems) return;
-    const item = feedItems.find((p) => feedItemKey(p) === expandedKey);
-    if (!item) return;
+  const item = expandedKey
+    ? feedItems?.find((entry) => feedItemKey(entry) === expandedKey)
+    : undefined;
+  const proposalId = item && (proposalIdFromHref(item.href) ?? item.id);
+  const updatePool = useCallback(
+    (page: PoolProposalPageDto) => {
+      if (proposalId)
+        setPoolPagesById((curr) => ({ ...curr, [proposalId]: page }));
+    },
+    [proposalId],
+  );
+  usePoolRefresh({
+    id:
+      item?.stage === "pool" && !hasFinishedRoute(item.href)
+        ? proposalId
+        : undefined,
+    setProposal: updatePool,
+    syncStage: syncPoolStage,
+  });
 
-    const proposalId = proposalIdFromHref(item.href) ?? item.id;
+  useEffect(() => {
+    if (!item || !proposalId) return;
 
     if (hasFinishedRoute(item.href)) {
       if (finishedPagesById[proposalId] === undefined) {
@@ -60,11 +78,6 @@ export function useFeedDetailPages(input: {
       return;
     }
 
-    if (item.stage === "pool" && poolPagesById[proposalId] === undefined) {
-      void apiProposalPoolPage(proposalId).then((page) => {
-        setPoolPagesById((curr) => ({ ...curr, [proposalId]: page }));
-      });
-    }
     if (item.stage === "vote" && chamberPagesById[proposalId] === undefined) {
       void apiProposalChamberPage(proposalId).then((page) => {
         setChamberPagesById((curr) => ({ ...curr, [proposalId]: page }));
@@ -95,9 +108,8 @@ export function useFeedDetailPages(input: {
       });
     }
   }, [
-    expandedKey,
-    feedItems,
-    poolPagesById,
+    item,
+    proposalId,
     chamberPagesById,
     citizenVetoPagesById,
     chamberVetoPagesById,

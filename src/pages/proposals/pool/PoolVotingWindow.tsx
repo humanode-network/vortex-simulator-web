@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer } from "react";
 
 import { Surface } from "@/components/Surface";
 import { formatDateTime, toTimestampMs } from "@/lib/dateTime";
@@ -14,25 +14,43 @@ export function poolGraceSecondsLeft(
     : null;
 }
 
-export function usePoolGraceSecondsLeft(
-  endsAt: string | null | undefined,
-  timeLeft?: string,
+// Capture the monotonic sample with the response. A cached page or a local
+// ballot update must keep ageing even when the device clock is incorrect.
+export type TimedPoolPage = PoolProposalPageDto & { sampledAt?: number };
+
+export function poolSecondsRemaining(
+  page: Pick<
+    TimedPoolPage,
+    "serverNow" | "sampledAt" | "poolGraceEndsAt" | "timeLeft"
+  >,
+  elapsedNow = performance.now(),
 ) {
-  const [now, setNow] = useState(Date.now);
-  const left =
-    timeLeft === "Finalizing" ? 0 : poolGraceSecondsLeft(endsAt, now);
+  if (page.timeLeft === "Finalizing") return 0;
+  const server = page.serverNow ? toTimestampMs(page.serverNow, NaN) : NaN;
+  const now =
+    Number.isFinite(server) && page.sampledAt !== undefined
+      ? server + (elapsedNow - page.sampledAt)
+      : Date.now();
+  return poolGraceSecondsLeft(page.poolGraceEndsAt, now);
+}
+
+export function hasLeftPool(page: PoolProposalPageDto) {
+  return Boolean(page.currentStage && page.currentStage !== "pool");
+}
+
+export function usePoolGraceSecondsLeft(page?: TimedPoolPage | null) {
+  const [, update] = useReducer((tick: number) => tick + 1, 0);
+  const left = page ? poolSecondsRemaining(page) : null;
   const ticking = left !== null && left > 0;
   useEffect(() => {
     if (!ticking) return;
-    const update = () => setNow(Date.now());
-    update();
     const timer = window.setInterval(update, 1000);
     document.addEventListener("visibilitychange", update);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [endsAt, ticking]);
+  }, [ticking]);
   return left;
 }
 
