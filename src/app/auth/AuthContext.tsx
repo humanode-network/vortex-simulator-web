@@ -15,6 +15,7 @@ import {
   type ApiMeResponse,
 } from "@/lib/apiClient";
 import { SIM_AUTH_ENABLED } from "@/lib/featureFlags";
+import { addressesReferToSameIdentity } from "@/lib/addressIdentity";
 import { formatAuthConnectError } from "@/app/auth/connectErrors";
 import {
   enablePolkadotExtension,
@@ -184,10 +185,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!enabled) return;
+    // Cookies are shared across tabs. Refresh the sidebar and remount
+    // wallet-scoped pages when another tab has changed the session.
+    const refreshVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY) void refresh();
+    };
+    window.addEventListener("focus", refreshVisible);
+    document.addEventListener("visibilitychange", refreshVisible);
+    window.addEventListener("storage", onStorage);
     const handle = window.setInterval(() => {
       void refresh();
     }, 60_000);
-    return () => window.clearInterval(handle);
+    return () => {
+      window.clearInterval(handle);
+      window.removeEventListener("focus", refreshVisible);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [enabled, refresh]);
 
   const value: AuthContextValue = {
@@ -223,4 +240,24 @@ export function useAuth(): AuthContextValue {
     };
   }
   return ctx;
+}
+
+// A personalized response can arrive before /me has caught up with a
+// cookie change. Discard it and let the new wallet load its own data.
+export function useVerifyViewer() {
+  const { address, enabled, refresh } = useAuth();
+  return useCallback(
+    async (viewerAddress?: string | null) => {
+      if (
+        !enabled ||
+        viewerAddress === undefined || // Older server responses.
+        viewerAddress === address ||
+        addressesReferToSameIdentity(viewerAddress, address)
+      )
+        return;
+      await refresh();
+      throw new Error("The connected wallet changed. Please reload.");
+    },
+    [address, enabled, refresh],
+  );
 }

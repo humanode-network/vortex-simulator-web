@@ -4,6 +4,7 @@ import {
   apiMyGovernance,
   type FeedQueryInput,
 } from "./apiClient";
+import { addressesReferToSameIdentity } from "./addressIdentity";
 import {
   buildUrgentFeedRequests,
   FEED_MAX_PAGE_SIZE,
@@ -53,7 +54,14 @@ function nextOpportunityOffset(
 
 function viewerAccounting(
   governance: Awaited<ReturnType<typeof apiMyGovernance>>,
+  address?: string,
 ) {
+  if (
+    address &&
+    governance.viewerAddress !== undefined &&
+    !addressesReferToSameIdentity(governance.viewerAddress, address)
+  )
+    throw new Error("The connected wallet changed. Please reload.");
   return governance.opportunityAccounting
     ? { ...governance.opportunityAccounting, era: governance.eraActivity?.era }
     : null;
@@ -61,6 +69,7 @@ function viewerAccounting(
 
 async function nextGovernorPage(
   previous: OpportunityPages,
+  address?: string,
 ): Promise<OpportunityPages> {
   const { accounting: current, opportunityOffset } = previous;
   if (!current || opportunityOffset === null) return previous;
@@ -71,6 +80,7 @@ async function nextGovernorPage(
         opportunityOffset: offset,
         opportunityLimit: current.page.limit,
       }),
+      address,
     );
   const fresh = await fetchPage(opportunityOffset);
   if (!fresh) return { accounting: null, opportunityOffset: null };
@@ -110,6 +120,7 @@ export async function loadFeedViewer(
     ),
     apiHuman(address),
   ]);
+  const accounting = viewerAccounting(governance, address);
   return {
     chambers: [
       ...new Set([
@@ -118,9 +129,7 @@ export async function loadFeedViewer(
       ]),
     ],
     isGovernorActive: Boolean(profile.governorActive),
-    governorOpportunities: includeOpportunities
-      ? viewerAccounting(governance)
-      : null,
+    governorOpportunities: includeOpportunities ? accounting : null,
   };
 }
 
@@ -176,7 +185,7 @@ export async function loadUrgentFeed(input: {
             };
           }),
         ),
-        nextGovernorPage(previous),
+        nextGovernorPage(previous, input.address),
       ]);
       continuation = {
         events: [...previous.events, ...streams.flatMap((page) => page.items)],
@@ -196,7 +205,7 @@ export async function loadUrgentFeed(input: {
     (available.length === 0 ||
       (input.fillOpportunityPages && available.length < input.limit))
   ) {
-    const next = await nextGovernorPage(continuation);
+    const next = await nextGovernorPage(continuation, input.address);
     if (
       next.opportunityOffset !== null &&
       next.opportunityOffset <= continuation.opportunityOffset

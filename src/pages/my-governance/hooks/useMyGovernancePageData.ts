@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useVerifyViewer } from "@/app/auth/AuthContext";
 import {
   apiChamber,
   apiChambers,
@@ -55,6 +56,7 @@ type ReadMode = "refresh" | "more" | "action" | LedgerFilter;
 async function readGovernance(
   current: GetMyGovernanceResponse | null,
   mode: ReadMode,
+  verifyViewer: ReturnType<typeof useVerifyViewer>,
 ) {
   const prior = current?.opportunityAccounting;
   const filter = typeof mode === "object" ? mode : prior?.page;
@@ -63,7 +65,9 @@ async function readGovernance(
       ? 0
       : (prior?.items.length ?? 0) +
         (mode === "more" ? (prior?.page.limit ?? 0) : 0);
-  let prefix = mode === "more" ? current : null;
+  // Without a snapshot ID the next page cannot tell us whether an earlier
+  // ballot changed in another tab. Read the visible prefix again in that case.
+  let prefix = mode === "more" && prior?.snapshotId ? current : null;
   let restarted = false;
   while (true) {
     const previous = prefix?.opportunityAccounting;
@@ -77,6 +81,7 @@ async function readGovernance(
           ? Math.min(50, requested)
           : undefined,
     });
+    await verifyViewer(fresh.viewerAddress);
     let accounting = fresh.opportunityAccounting;
     if (!accounting) return fresh;
     if (previous) {
@@ -104,6 +109,7 @@ async function readGovernance(
 }
 
 export function useMyGovernancePageData() {
+  const verifyViewer = useVerifyViewer();
   const [gov, setGov] = useState<GetMyGovernanceResponse | null>(null);
   const [chambers, setChambers] = useState<ChamberDto[] | null>(null);
   const [delegationGovernorsByChamber, setDelegationGovernorsByChamber] =
@@ -118,61 +124,72 @@ export function useMyGovernancePageData() {
   const latest = useRef<GetMyGovernanceResponse | null>(null);
   const nextEraAt = useRef<string | undefined>(undefined);
 
-  const read = useCallback(async (mode: ReadMode) => {
-    if (mode === "refresh" && busy.current) return;
-    const request = ++revision.current;
-    const previous = latest.current;
-    busy.current = true;
-    const ledgerAction = mode === "more" || typeof mode === "object";
-    setOpportunityLoading(ledgerAction);
-    if (mode !== "refresh") setOpportunityError(null);
-    try {
-      const load = () =>
-        Promise.all([
-          readGovernance(previous, mode),
-          apiClock().catch(() => null),
-        ]);
-      let [fresh, nextClock] = await load();
-      // A rollover can happen between the clock and the governance read.
-      if (nextClock && Number(fresh.eraActivity.era) !== nextClock.currentEra) {
-        [fresh, nextClock] = await load();
-        if (nextClock && Number(fresh.eraActivity.era) !== nextClock.currentEra)
-          nextClock = null;
-      }
-      if (request !== revision.current) return;
-      if (
-        !previous ||
-        previous.eraActivity.era !== fresh.eraActivity.era ||
-        mode === "action"
-      ) {
-        const [chamberList, cm, governorMap] = await Promise.all([
-          apiChambers(),
-          apiCmMe().catch(() => null),
-          loadDelegationGovernorMap(fresh.delegation.chambers),
-        ]);
+  const read = useCallback(
+    async (mode: ReadMode) => {
+      if (mode === "refresh" && busy.current) return;
+      const request = ++revision.current;
+      const previous = latest.current;
+      busy.current = true;
+      const ledgerAction = mode === "more" || typeof mode === "object";
+      setOpportunityLoading(ledgerAction);
+      if (mode !== "refresh") setOpportunityError(null);
+      try {
+        const load = () =>
+          Promise.all([
+            readGovernance(previous, mode, verifyViewer),
+            apiClock().catch(() => null),
+          ]);
+        let [fresh, nextClock] = await load();
+        // A rollover can happen between the clock and the governance read.
+        if (
+          nextClock &&
+          Number(fresh.eraActivity.era) !== nextClock.currentEra
+        ) {
+          [fresh, nextClock] = await load();
+          if (
+            nextClock &&
+            Number(fresh.eraActivity.era) !== nextClock.currentEra
+          )
+            nextClock = null;
+        }
         if (request !== revision.current) return;
-        setChambers(chamberList.items);
-        setCmSummary(cm);
-        setDelegationGovernorsByChamber(governorMap);
+        if (
+          !previous ||
+          previous.eraActivity.era !== fresh.eraActivity.era ||
+          mode === "action"
+        ) {
+          const [chamberList, cm, governorMap] = await Promise.all([
+            apiChambers(),
+            apiCmMe().catch(() => null),
+            loadDelegationGovernorMap(fresh.delegation.chambers),
+          ]);
+          if (request !== revision.current) return;
+          if (cm) await verifyViewer(cm.address);
+          if (request !== revision.current) return;
+          setChambers(chamberList.items);
+          setCmSummary(cm);
+          setDelegationGovernorsByChamber(governorMap);
+        }
+        latest.current = fresh;
+        nextEraAt.current = nextClock?.nextEraAt;
+        setGov(fresh);
+        setClock(nextClock);
+        setLoadError(null);
+        setOpportunityError(null);
+      } catch (error) {
+        if (request !== revision.current) return;
+        if (mode === "action") throw error;
+        if (ledgerAction) setOpportunityError((error as Error).message);
+        else setLoadError((error as Error).message);
+      } finally {
+        if (request === revision.current) {
+          busy.current = false;
+          setOpportunityLoading(false);
+        }
       }
-      latest.current = fresh;
-      nextEraAt.current = nextClock?.nextEraAt;
-      setGov(fresh);
-      setClock(nextClock);
-      setLoadError(null);
-      setOpportunityError(null);
-    } catch (error) {
-      if (request !== revision.current) return;
-      if (mode === "action") throw error;
-      if (ledgerAction) setOpportunityError((error as Error).message);
-      else setLoadError((error as Error).message);
-    } finally {
-      if (request === revision.current) {
-        busy.current = false;
-        setOpportunityLoading(false);
-      }
-    }
-  }, []);
+    },
+    [verifyViewer],
+  );
 
   useEffect(() => {
     let active = true;

@@ -338,6 +338,7 @@ export function canAppendGovernorOpportunities(
 ) {
   const seen = new Set(current.items.map((row) => row.occurrenceId));
   return (
+    fresh.snapshotId === current.snapshotId &&
     fresh.page.offset === current.items.length &&
     fresh.page.total === current.page.total &&
     fresh.page.stage === current.page.stage &&

@@ -14,7 +14,7 @@ export function poolGraceSecondsLeft(
     : null;
 }
 
-// Capture the monotonic sample with the response. A cached page or a local
+// Sample monotonic time at request start. A cached page or a local
 // ballot update must keep ageing even when the device clock is incorrect.
 export type TimedPoolPage = PoolProposalPageDto & { sampledAt?: number };
 

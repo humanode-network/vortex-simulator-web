@@ -168,6 +168,27 @@ test("urgent continuation includes later verified opportunities for inactive gov
   );
 });
 
+test("the urgent feed rejects another wallet's first page and continuation", async () => {
+  await withApi(
+    (url) =>
+      url.pathname === "/api/my-governance"
+        ? { viewerAddress: "new-wallet", opportunityAccounting: accounting(2) }
+        : { items: [] },
+    async () => {
+      await expect(loadFeedViewer(viewer, true)).rejects.toThrow(
+        "wallet changed",
+      );
+      const initial = await loadUrgentFeed({
+        ...input,
+        governorOpportunities: accounting(0),
+      });
+      await expect(
+        loadUrgentFeed({ ...input, continuation: initial.continuation! }),
+      ).rejects.toThrow("wallet changed");
+    },
+  );
+});
+
 test("an exact full urgent page does not advertise nonexistent records", async () => {
   await withApi(
     (url) => ({

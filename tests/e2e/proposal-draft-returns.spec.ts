@@ -225,6 +225,176 @@ async function installProposalFixtures(
   });
 }
 
+function holdResponse() {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { pending, release };
+}
+
+async function prepareUpvote(page: Page) {
+  await page.getByRole("button", { name: /Upvote/ }).click();
+  const rules = page.getByRole("dialog", { name: "Pool rules" });
+  await rules.getByRole("checkbox").check();
+  return rules;
+}
+
+test("a Pool never shows a new wallet's ballot while the old session check is pending", async ({
+  page,
+}) => {
+  const pool: PoolProposalPageDto = {
+    ...poolPage,
+    viewerVote: "down",
+    viewerAddress: other,
+  };
+  const fixture = { viewer: other, pool };
+  await installProposalFixtures(page, fixture);
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  const rules = await prepareUpvote(page);
+  const session = holdResponse();
+  await page.route("**/api/me", async (route) => {
+    await session.pending;
+    await route.fallback();
+  });
+  fixture.viewer = owner;
+  pool.viewerAddress = owner;
+  pool.viewerVote = null;
+  const refreshed = page.waitForResponse(`**/api/proposals/${proposalId}/pool`);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await (await refreshed).finished();
+  await expect(page.getByText("Your vote · Downvote")).toBeAttached();
+  await expect(
+    rules.getByRole("button", { name: "Confirm upvote" }),
+  ).toBeDisabled();
+  session.release();
+  await expect(
+    page.getByText("You cannot vote on your own proposal."),
+  ).toBeVisible();
+  await expect(page.getByText(/Your vote ·/)).toHaveCount(0);
+  await expect(rules).toHaveCount(0);
+});
+
+test("a wallet switch during confirmation cannot silently submit as a different Governor", async ({
+  page,
+}) => {
+  const fixture = {
+    viewer: other,
+    pool: { ...poolPage, viewerAddress: other },
+  };
+  await installProposalFixtures(page, fixture);
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  const rules = await prepareUpvote(page);
+  let expectedActor: string | undefined;
+  await page.route("**/api/command", async (route) => {
+    expectedActor = route.request().postDataJSON().payload.expectedActorAddress;
+    fixture.viewer = owner;
+    fixture.pool.viewerAddress = owner;
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: "session_wallet_changed" } },
+    });
+  });
+  await rules.getByRole("button", { name: "Confirm upvote" }).click();
+  await expect(
+    page.getByText("You cannot vote on your own proposal."),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText(
+    "Your vote was not recorded.",
+  );
+  expect(expectedActor).toBe(other);
+  await expect(rules).toHaveCount(0);
+});
+
+test("a delayed Pool response cannot restore voting controls past the deadline", async ({
+  page,
+}) => {
+  const start = Date.parse("2026-08-27T09:00:00Z");
+  await page.clock.install({ time: new Date(start) });
+  const pool: PoolProposalPageDto = {
+    ...poolPage,
+    serverNow: new Date(start).toISOString(),
+    poolGraceEndsAt: new Date(start + 60_000).toISOString(),
+  };
+  await installProposalFixtures(page, { viewer: other, pool });
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  await expect(page.getByRole("timer")).toBeVisible();
+  const held = holdResponse();
+  const path = `**/api/proposals/${proposalId}/pool`;
+  await page.route(path, async (route) => {
+    await held.pending;
+    await route.fulfill({
+      json: {
+        ...pool,
+        serverNow: new Date(start + 50_000).toISOString(),
+        viewerVote: "down",
+      },
+    });
+  });
+  const request = page.waitForRequest(path);
+  await page.clock.fastForward(50_000);
+  await request;
+  await page.clock.fastForward(11_000);
+  await expect(page.getByText(/voting paused/)).toBeVisible();
+  held.release();
+  await expect(page.getByText("Your vote · Downvote")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Upvote/ })).toHaveCount(0);
+});
+
+test("a pending ballot cannot be cancelled and a late rejection survives expiry", async ({
+  page,
+}) => {
+  const start = Date.parse("2026-08-27T09:00:00Z");
+  await page.clock.install({ time: new Date(start) });
+  const pool: PoolProposalPageDto = {
+    ...poolPage,
+    poolGraceEndsAt: new Date(start + 60_000).toISOString(),
+  };
+  await installProposalFixtures(page, { viewer: other, pool });
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  const rules = await prepareUpvote(page);
+  const held = holdResponse();
+  const message = "Not eligible to vote in the proposal pool";
+  await page.route("**/api/command", async (route) => {
+    await held.pending;
+    await route.fulfill({
+      status: 403,
+      json: { error: { code: "pool_vote_ineligible", message } },
+    });
+  });
+  await rules.getByRole("button", { name: "Confirm upvote" }).click();
+  await expect(rules.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await expect(rules.getByRole("button", { name: "Close" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(rules).toBeVisible();
+  await page.clock.fastForward(61_000);
+  await expect(page.getByText(/voting paused/)).toBeVisible();
+  await expect(rules).toHaveCount(0);
+  held.release();
+  await expect(page.getByRole("alert")).toHaveText(message);
+});
+
+test("a matching vote from another tab dismisses the pending confirmation", async ({
+  page,
+}) => {
+  const pool: PoolProposalPageDto = { ...poolPage };
+  const commands: unknown[] = [];
+  await installProposalFixtures(page, {
+    viewer: other,
+    pool,
+    onCommand: (body) => commands.push(body),
+  });
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  const rules = await prepareUpvote(page);
+  pool.viewerVote = "up";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Your vote · Upvote")).toBeVisible();
+  await expect(rules).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Upvote/ })).toBeDisabled();
+  expect(commands).toHaveLength(0);
+});
+
 test("the triggering Governor can change the vote until the deadline and Pool reopens if support falls", async ({
   page,
 }) => {

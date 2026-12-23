@@ -406,6 +406,67 @@ test("the dashboard refreshes its result and cutoff at rollover and clears perso
   await expect(page.getByText("Review opportunity history")).toHaveCount(0);
 });
 
+test("a ledger read from another wallet refreshes the session before displaying its results", async ({
+  page,
+}) => {
+  await installFixtures(page);
+  let wallet = address;
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: { authenticated: true, address: wallet, gate: { eligible: true } },
+    }),
+  );
+  await page.route("**/api/cm/me", (route) =>
+    route.fulfill({
+      json: {
+        address: wallet,
+        totals: { lcm: 0, mcm: 0, acm: 0 },
+        chambers: [],
+        history: [],
+      },
+    }),
+  );
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), true);
+    return route.fulfill({
+      json: {
+        ...data,
+        viewerAddress: wallet,
+        rollup: { ...data.rollup, isActiveNextEra: wallet === address },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await expect(
+    page.getByText("Active Governor this era", { exact: true }),
+  ).toBeVisible();
+  await page.getByText("Review opportunity history").click();
+  wallet = "hmrSecondWallet22222222222222222222222222222222222222222";
+  // No focus event. The session cookie changed between requests.
+  await page
+    .getByLabel("Filter governing opportunities by stage")
+    .selectOption("pool");
+  await expect(
+    page.getByText("Inactive Governor this era", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".sidebar__accountTrigger")).toHaveAttribute(
+    "aria-label",
+    /222222$/,
+  );
+  await expect(
+    page.getByLabel("Filter governing opportunities by stage"),
+  ).toHaveValue("all");
+  wallet = address;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText("Active Governor this era", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".sidebar__accountTrigger")).toHaveAttribute(
+    "aria-label",
+    /111111$/,
+  );
+});
+
 test("a shifted ledger page recovers without skipping a new row or repeating the last row", async ({
   page,
 }) => {
@@ -469,6 +530,63 @@ test("a shifted ledger page recovers without skipping a new row or repeating the
   await expect(
     page.getByLabel("Filter governing opportunities by stage"),
   ).toHaveValue("pool");
+});
+
+test("loading another ledger page reconciles an earlier ballot recorded in another tab", async ({
+  page,
+}) => {
+  await installFixtures(page);
+  let voted = false;
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    const data = governanceResponse(url, true);
+    const offset = Number(url.searchParams.get("opportunityOffset") ?? 0);
+    const limit = Number(url.searchParams.get("opportunityLimit") ?? 20);
+    const rows = Array.from({ length: 21 }, (_, i) => {
+      const participated = i >= 15 || (i === 0 && voted);
+      return {
+        ...opportunities[0],
+        proposalTitle: `Pool ${i}`,
+        proposalId: `p${i}`,
+        occurrenceId: `p${i}:pool`,
+        participated,
+        state: participated ? "completed" : "available",
+      };
+    });
+    return route.fulfill({
+      json: {
+        ...data,
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          snapshotId: voted ? "after-vote" : "before-vote",
+          pool: {
+            raw: 21,
+            accountable: 21,
+            required: 7,
+            completed: voted ? 7 : 6,
+          },
+          items: rows.slice(offset, offset + limit),
+          page: {
+            ...data.opportunityAccounting.page,
+            offset,
+            limit,
+            total: rows.length,
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await page.getByText("Review opportunity history").click();
+  await expect(page.getByText("Showing 20 of 21")).toBeVisible();
+  await expect(page.getByText("6 / 7", { exact: true })).toBeVisible();
+  voted = true;
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(page.getByText("Showing 21 of 21")).toBeVisible();
+  await expect(page.getByText("7 / 7", { exact: true })).toBeVisible();
+  await expect(
+    page.locator(".glassy-status-chip").filter({ hasText: "Completed" }),
+  ).toHaveCount(7);
 });
 
 test("two pending Pools surface one potential shortfall without changing current progress", async ({
@@ -554,6 +672,73 @@ test("Urgent Feed uses the same verified opportunity projection", async ({
     page.getByText("A vote here counts toward your target", { exact: false }),
   ).toBeVisible();
   await expect(page.getByText("Optional chamber decision")).toHaveCount(0);
+});
+
+test("Urgent Feed refreshes a restriction on page two when totals and the first page stay the same", async ({
+  page,
+}) => {
+  await installFixtures(page, true, new Date("2026-09-10T00:00:00Z"));
+  let restricted = true;
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    const data = governanceResponse(url, true);
+    const offset = Number(url.searchParams.get("opportunityOffset") ?? 0);
+    const pools = Array.from({ length: 50 }, (_, i) => ({
+      ...opportunities[0],
+      proposalTitle: `Pool ${i}`,
+      proposalId: `p${i}`,
+      occurrenceId: `p${i}:pool`,
+    }));
+    const vote = {
+      ...opportunities[4],
+      proposalTitle: "Required Chamber vote",
+      votingRestricted: restricted,
+      exclusionReason: "court_voting_restriction",
+    };
+    return route.fulfill({
+      json: {
+        ...data,
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          snapshotId: restricted ? "restricted" : "open",
+          pool: {
+            raw: 75,
+            accountable: 75,
+            required: 25,
+            completed: 25,
+            pending: 0,
+          },
+          chamber: {
+            raw: 1,
+            accountable: 1,
+            required: 1,
+            completed: 0,
+            pending: 0,
+          },
+          items: offset === 0 ? pools : [vote],
+          page: {
+            ...data.opportunityAccounting.page,
+            offset,
+            limit: 50,
+            total: 51,
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/app/feed");
+  const empty = page.getByText("No feed activity yet.");
+  const ballot = page.getByText("Required Chamber vote", { exact: true });
+  await expect(empty).toBeVisible();
+  restricted = false;
+  await page.clock.fastForward(61_000);
+  await expect(ballot).toBeVisible();
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(1);
+  restricted = true;
+  await page.clock.fastForward(61_000);
+  await expect(empty).toBeVisible();
+  await expect(ballot).toHaveCount(0);
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
 });
 
 for (const theme of ["sky", "light", "night", "fire"] as const) {

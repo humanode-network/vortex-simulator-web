@@ -50,9 +50,17 @@ export function useFeedChamberFilters(input: {
       try {
         const viewer = await loadFeedViewer(address, feedScope === "urgent");
         if (!active) return;
-        // Keep the loaded pages and scroll position when nothing changed.
+        // The snapshot ID covers restrictions and other changes on later pages.
+        // An older server can only confirm an unchanged single-page result.
         const snapshot = JSON.stringify(viewer);
-        if (previous === snapshot) return;
+        const ledger = viewer.governorOpportunities;
+        if (
+          previous === snapshot &&
+          (!ledger ||
+            ledger.snapshotId ||
+            ledger.page.total <= ledger.items.length)
+        )
+          return;
         previous = snapshot;
         setChamberFilters(viewer.chambers);
         setViewerGovernorActive(viewer.isGovernorActive);

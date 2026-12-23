@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent } from "react";
+import { useCallback, useEffect, useEffectEvent } from "react";
 
+import { useVerifyViewer } from "@/app/auth/AuthContext";
 import { apiProposalPoolPage } from "@/lib/apiClient";
 import {
   hasLeftPool,
@@ -7,9 +8,29 @@ import {
   type TimedPoolPage,
 } from "./PoolVotingWindow";
 
-export async function loadTimedPoolPage(id: string): Promise<TimedPoolPage> {
-  const page = await apiProposalPoolPage(id);
-  return { ...page, sampledAt: performance.now() };
+export function useTimedPoolLoader() {
+  const verifyViewer = useVerifyViewer();
+  return useCallback(
+    async (
+      id: string,
+      previous?: TimedPoolPage | null,
+    ): Promise<TimedPoolPage> => {
+      // Include time in transit. A slow response can arrive after grace
+      // expires even though the server still had seconds left at sampling.
+      const sampledAt = performance.now();
+      const page = await apiProposalPoolPage(id);
+      await verifyViewer(page.viewerAddress);
+      if (
+        previous?.poolGraceEndsAt &&
+        previous.poolGraceEndsAt === page.poolGraceEndsAt &&
+        poolSecondsRemaining(previous) === 0
+      ) {
+        return { ...page, sampledAt, timeLeft: "Finalizing" };
+      }
+      return { ...page, sampledAt };
+    },
+    [verifyViewer],
+  );
 }
 
 // Stage sync handles navigation. A grace period can also start or end
@@ -26,6 +47,7 @@ export function usePoolRefresh({
   syncStage?: () => Promise<boolean>;
 }) {
   const getInitial = useEffectEvent(() => initialPage);
+  const loadTimedPoolPage = useTimedPoolLoader();
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -42,7 +64,7 @@ export function usePoolRefresh({
         const due = needsSync();
         if (due && (await syncStage?.())) return;
         if (!active) return;
-        page = await loadTimedPoolPage(id);
+        page = await loadTimedPoolPage(id, page);
         if (!active) return;
         // Historical Pool reads succeed after withdrawal or advancement.
         // A cleared deadline alone cannot distinguish them from reopening.
@@ -71,5 +93,11 @@ export function usePoolRefresh({
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [id, initialPage?.poolGraceEndsAt, setProposal, syncStage]);
+  }, [
+    id,
+    initialPage?.poolGraceEndsAt,
+    loadTimedPoolPage,
+    setProposal,
+    syncStage,
+  ]);
 }

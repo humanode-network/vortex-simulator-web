@@ -613,6 +613,7 @@ export type GovernorOpportunityItemDto = {
   exclusionReason: GovernorOpportunityExclusionReasonDto | null;
 };
 export type GovernorOpportunityAccountingDto = {
+  snapshotId?: string;
   onEraRoster?: boolean;
   exposureSeconds: number;
   activeGovernorReason: ActiveGovernorReasonDto;
@@ -630,6 +631,7 @@ export type GovernorOpportunityAccountingDto = {
 export type { NetworkShareDto } from "@/lib/api/networkShare";
 
 export type GetMyGovernanceResponse = {
+  viewerAddress?: string | null;
   eraActivity: MyGovernanceEraActivityDto;
   myChamberIds: string[];
   delegation: {
@@ -913,6 +915,7 @@ export type ProposalAuthoringDetailsDto = {
 };
 
 export type PoolProposalPageDto = {
+  viewerAddress?: string | null;
   serverNow?: string;
   currentStage?: string;
   title: string;
