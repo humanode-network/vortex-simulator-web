@@ -166,11 +166,10 @@ export async function syncToCanonicalProposalStage(
   return true;
 }
 
-export function useProposalStageSync(
-  proposalId: string | undefined,
-): () => Promise<boolean> {
+// A response can arrive after this proposal has unmounted or the viewer has
+// navigated to a different snapshot of the same proposal.
+export function useIsCurrentProposalLocation() {
   const location = useLocation();
-  const navigate = useNavigate();
   const activeLocation = useRef<typeof location | null>(null);
 
   useLayoutEffect(() => {
@@ -179,10 +178,18 @@ export function useProposalStageSync(
       activeLocation.current = null;
     };
   }, [location]);
+  return useCallback(() => activeLocation.current === location, [location]);
+}
 
+export function useProposalStageSync(
+  proposalId: string | undefined,
+): () => Promise<boolean> {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isCurrent = useIsCurrentProposalLocation();
   const syncNow = useCallback(
     async (enforceVisibility = false): Promise<boolean> => {
-      if (!proposalId || activeLocation.current !== location) return false;
+      if (!proposalId || !isCurrent()) return false;
       try {
         return await syncToCanonicalProposalStage({
           proposalId,
@@ -190,13 +197,13 @@ export function useProposalStageSync(
           currentSearch: location.search,
           navigate,
           enforceVisibility,
-          isCurrent: () => activeLocation.current === location,
+          isCurrent,
         });
       } catch {
         return false;
       }
     },
-    [location, navigate, proposalId],
+    [location, navigate, proposalId, isCurrent],
   );
 
   useEffect(() => {

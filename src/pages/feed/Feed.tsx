@@ -35,6 +35,7 @@ const Feed: React.FC = () => {
   } = useFeedChamberFilters({
     address: auth.address,
     feedScope,
+    loadError,
     onLoadError: setLoadError,
   });
   const pageSize = useFeedPageSize({

@@ -38,7 +38,12 @@ export type UrgentFeedContinuation = OpportunityPages & {
 function nextOpportunityOffset(
   accounting: GovernorOpportunityAccountingDto | null,
 ) {
-  if (!accounting || accounting.onEraRoster === false) return null;
+  if (
+    !accounting ||
+    accounting.onEraRoster === false ||
+    accounting.bootstrapExempt
+  )
+    return null;
   const satisfied = [accounting.pool, accounting.chamber].every(
     (category) =>
       category.pending !== undefined &&

@@ -99,9 +99,13 @@ export const ProposalChamberHeaderActions: React.FC<
         shadow="tile"
         className="px-5 py-4 text-sm text-muted"
       >
-        {ordinaryVoteClosed
-          ? "The ordinary vote passed. Use the veto pages above during the 24h veto window. If a veto succeeds, the proposal returns to the proposer for reconsideration."
-          : "Use the Citizen Veto page for Citizen votes and the Chamber Veto page for chamber-by-chamber veto activity before the chamber vote closes."}
+        {!vetoWindowOpen
+          ? proposal.votePassedAt
+            ? "The post-vote veto period has ended. No further votes can be cast."
+            : "Chamber voting has ended. Check the proposal timeline for the outcome."
+          : ordinaryVoteClosed
+            ? "The ordinary vote passed. Use the veto pages above during the 24h veto window. If a veto succeeds, the proposal returns to the proposer for reconsideration."
+            : "Use the Citizen Veto page for Citizen votes and the Chamber Veto page for chamber-by-chamber veto activity before the chamber vote closes."}
       </Surface>
       {submitError ? (
         <Surface

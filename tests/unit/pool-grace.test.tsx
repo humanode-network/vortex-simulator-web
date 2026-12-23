@@ -5,6 +5,7 @@ import {
   PoolVotingWindow,
   poolGraceSecondsLeft,
   poolSecondsRemaining,
+  samplePoolPage,
 } from "../../src/pages/proposals/pool/PoolVotingWindow";
 import type { PoolProposalPageDto } from "../../src/types/api";
 
@@ -35,6 +36,28 @@ test("the server sample ages with elapsed time and survives a local ballot updat
   expect(poolSecondsRemaining({ ...page, timeLeft: "Finalizing" }, 124)).toBe(
     0,
   );
+});
+
+test("sampling a Pool at receipt preserves elapsed time without charging query latency twice", () => {
+  const response = (remaining: number) =>
+    ({
+      serverNow: new Date(deadline - remaining * 1000).toISOString(),
+      poolGraceEndsAt: endsAt,
+      timeLeft: `${remaining}s`,
+    }) as PoolProposalPageDto;
+  const first = samplePoolPage(response(60), null, 0);
+  const slowQuery = samplePoolPage(response(10), first, 50_000);
+  expect(poolSecondsRemaining(slowQuery, 50_000)).toBe(10);
+  const delayed = samplePoolPage(response(9), slowQuery, 57_000);
+  expect(poolSecondsRemaining(delayed, 57_000)).toBe(3);
+  const stale = samplePoolPage(response(9), delayed, 61_000);
+  expect(poolSecondsRemaining(stale, 61_000)).toBe(0);
+  const reopened = samplePoolPage(
+    { ...response(10), poolGraceEndsAt: null },
+    stale,
+    62_000,
+  );
+  expect(poolSecondsRemaining(reopened, 62_000)).toBeNull();
 });
 
 test("Pool distinguishes ordinary voting, open grace, and the final check", () => {

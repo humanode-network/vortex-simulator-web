@@ -155,6 +155,7 @@ export function getProposalChamberPageDerivation({
       ? proposal.milestoneIndex
       : null;
   const referendumVote = proposal.voteKind === "referendum";
+  const vetoWindowOpen = proposal.timeLeft !== "Ended";
   const viewerIsProposer = viewerIsProposalAuthor(
     viewerAddress,
     proposal.proposerId,
@@ -192,7 +193,10 @@ export function getProposalChamberPageDerivation({
     milestoneVoteIndex,
     noPercentOfTotal,
     noTotal,
-    ordinaryVoteClosed: proposal.ordinaryVoteClosed,
+    ordinaryVoteClosed:
+      proposal.ordinaryVoteClosed ||
+      Boolean(proposal.votePassedAt) ||
+      !vetoWindowOpen,
     passingNeededPercent: 66.6,
     quorumNeeded,
     quorumNeededPercent,
@@ -201,7 +205,7 @@ export function getProposalChamberPageDerivation({
     referendumVote,
     scoreLabel,
     totalVotes,
-    vetoWindowOpen: proposal.timeLeft !== "Ended",
+    vetoWindowOpen,
     viewerIsProposer,
     viewerVoteLabel,
     yesPercentOfQuorum,

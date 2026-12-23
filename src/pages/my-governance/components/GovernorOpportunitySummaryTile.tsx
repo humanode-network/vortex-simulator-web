@@ -5,11 +5,13 @@ import type { GovernorOpportunitySummaryDto } from "@/types/api";
 
 type GovernorOpportunitySummaryTileProps = {
   label: string;
+  bootstrap: boolean;
   summary: GovernorOpportunitySummaryDto;
 };
 
 export function GovernorOpportunitySummaryTile({
   label,
+  bootstrap,
   summary,
 }: GovernorOpportunitySummaryTileProps) {
   const remaining = Math.max(0, summary.required - summary.completed);
@@ -23,13 +25,15 @@ export function GovernorOpportunitySummaryTile({
         </GlassyTileHeading>
       </div>
       <p className="text-sm text-text">
-        {summary.required === 0
-          ? "No votes required yet"
-          : remaining === 0
-            ? "Target met"
-            : `${remaining} more ${remaining === 1 ? "vote" : "votes"} needed`}
+        {bootstrap
+          ? "Optional during era 0"
+          : summary.required === 0
+            ? "No votes required yet"
+            : remaining === 0
+              ? "Target met"
+              : `${remaining} more ${remaining === 1 ? "vote" : "votes"} needed`}
       </p>
-      {forecast.pending > 0 ? (
+      {!bootstrap && forecast.pending > 0 ? (
         <p className="text-sm text-muted">
           {forecast.pending} pending{" "}
           {forecast.pending === 1 ? "stage" : "stages"} · {forecast.recorded}{" "}

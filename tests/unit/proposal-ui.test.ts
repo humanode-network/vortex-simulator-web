@@ -197,6 +197,7 @@ test("getProposalChamberPageDerivation handles referendum and milestone titles",
     chamberTitle: "Build Vortex — Milestone vote (M2)",
     milestoneVoteIndex: 2,
     scoreLabel: "MM",
+    ordinaryVoteClosed: true,
     vetoWindowOpen: false,
   });
 });

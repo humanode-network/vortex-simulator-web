@@ -5,6 +5,7 @@ import { apiProposalPoolPage } from "@/lib/apiClient";
 import {
   hasLeftPool,
   poolSecondsRemaining,
+  samplePoolPage,
   type TimedPoolPage,
 } from "./PoolVotingWindow";
 
@@ -15,19 +16,9 @@ export function useTimedPoolLoader() {
       id: string,
       previous?: TimedPoolPage | null,
     ): Promise<TimedPoolPage> => {
-      // Include time in transit. A slow response can arrive after grace
-      // expires even though the server still had seconds left at sampling.
-      const sampledAt = performance.now();
-      const page = await apiProposalPoolPage(id);
+      const page = samplePoolPage(await apiProposalPoolPage(id), previous);
       await verifyViewer(page.viewerAddress);
-      if (
-        previous?.poolGraceEndsAt &&
-        previous.poolGraceEndsAt === page.poolGraceEndsAt &&
-        poolSecondsRemaining(previous) === 0
-      ) {
-        return { ...page, sampledAt, timeLeft: "Finalizing" };
-      }
-      return { ...page, sampledAt };
+      return page;
     },
     [verifyViewer],
   );

@@ -58,6 +58,43 @@ const poolPage = {
   authoring,
 } satisfies PoolProposalPageDto;
 
+const chamberPage = {
+  ...poolPage,
+  voteKind: "chamber",
+  voterLabel: "Governors",
+  scoreEnabled: false,
+  scoreLabel: null,
+  milestoneIndex: null,
+  votePassedAt: null,
+  voteFinalizesAt: null,
+  ordinaryVoteClosed: false,
+  timeContextLabel: "Time left",
+  votes: { yes: 0, no: 0, abstain: 0 },
+  quorumNeeded: 2,
+  passingRule: "Two thirds",
+  engagedGovernors: 0,
+  engagedVoters: 0,
+  eligibleVoters: 5,
+  viewerVote: null,
+  delegation: null,
+  citizenVeto: {
+    available: false,
+    attemptsUsed: 0,
+    attemptsRemaining: 2,
+    eligibleCitizens: 0,
+    quorumNeeded: 0,
+    vetoNeeded: 0,
+    votes: { veto: 0, keep: 0 },
+    viewer: { eligible: false, currentVote: null },
+  },
+  chamberVeto: {
+    activeChambers: 1,
+    chamberThreshold: 1,
+    vetoingChambers: 0,
+    chambers: [],
+  },
+} satisfies ChamberProposalPageDto;
+
 function statusFor(stage: "pool" | "failed"): ProposalStatusDto {
   return {
     proposalId,
@@ -306,6 +343,47 @@ test("a wallet switch during confirmation cannot silently submit as a different 
   await expect(rules).toHaveCount(0);
 });
 
+test("a slow Pool query leaves the last seconds of grace available", async ({
+  page,
+}) => {
+  const start = Date.parse("2026-08-27T09:00:00Z");
+  await page.clock.install({ time: new Date(start - 60_000) });
+  await page.clock.pauseAt(new Date(start));
+  const pool: PoolProposalPageDto = {
+    ...poolPage,
+    serverNow: new Date(start).toISOString(),
+    poolGraceEndsAt: new Date(start + 60_000).toISOString(),
+  };
+  await installProposalFixtures(page, { viewer: other, pool });
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  const timer = page.getByRole("timer");
+  await expect(timer).toHaveText("00:01:00", { timeout: 15_000 });
+  const held = holdResponse();
+  const path = `**/api/proposals/${proposalId}/pool`;
+  await page.route(path, async (route) => {
+    await held.pending;
+    await route.fallback();
+  });
+  const request = page.waitForRequest(path);
+  await page.clock.fastForward(30_000);
+  await request;
+  await page.clock.fastForward(20_000);
+  pool.serverNow = new Date(start + 50_000).toISOString();
+  pool.viewerVote = "down";
+  held.release();
+  await expect(page.getByText("Your vote · Downvote")).toBeVisible();
+  await expect(timer).toHaveText("00:00:10");
+  await page.clock.fastForward(1000);
+  pool.serverNow = new Date(start + 51_000).toISOString();
+  pool.viewerVote = null;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Your vote · Downvote")).toHaveCount(0);
+  await expect(timer).toHaveText("00:00:09");
+  await expect(page.getByRole("button", { name: /Upvote/ })).toBeEnabled();
+  await page.clock.fastForward(9000);
+  await expect(page.getByText(/voting paused/)).toBeVisible();
+});
+
 test("a delayed Pool response cannot restore voting controls past the deadline", async ({
   page,
 }) => {
@@ -491,42 +569,7 @@ test("a late ballot reports the server rejection and the page follows a successf
   );
   await page.route(`**/api/proposals/${proposalId}/chamber`, (route) =>
     route.fulfill({
-      json: {
-        ...poolPage,
-        voteKind: "chamber",
-        voterLabel: "Governors",
-        scoreEnabled: false,
-        scoreLabel: null,
-        milestoneIndex: null,
-        votePassedAt: null,
-        voteFinalizesAt: null,
-        ordinaryVoteClosed: false,
-        timeContextLabel: "Time left",
-        votes: { yes: 0, no: 0, abstain: 0 },
-        quorumNeeded: 2,
-        passingRule: "Two thirds",
-        engagedGovernors: 0,
-        engagedVoters: 0,
-        eligibleVoters: 5,
-        viewerVote: null,
-        delegation: null,
-        citizenVeto: {
-          available: false,
-          attemptsUsed: 0,
-          attemptsRemaining: 2,
-          eligibleCitizens: 0,
-          quorumNeeded: 0,
-          vetoNeeded: 0,
-          votes: { veto: 0, keep: 0 },
-          viewer: { eligible: false, currentVote: null },
-        },
-        chamberVeto: {
-          activeChambers: 1,
-          chamberThreshold: 1,
-          vetoingChambers: 0,
-          chambers: [],
-        },
-      } satisfies ChamberProposalPageDto,
+      json: chamberPage,
     }),
   );
   await page.clock.fastForward(8000);
@@ -590,6 +633,120 @@ test("an expanded Pool card shows grace and refreshes the tally at expiry", asyn
   await expect(page.getByText(/Meeting both thresholds/)).toBeVisible();
   await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(page.getByText("0 upvotes", { exact: true })).toBeVisible();
+});
+
+async function installChamberPage(page: Page, fixture: { viewer: string }) {
+  await installProposalFixtures(page, fixture);
+  const chamber = `/app/proposals/${proposalId}/chamber`;
+  await page.route(`**/api/proposals/${proposalId}/status`, (route) =>
+    route.fulfill({
+      json: {
+        ...statusFor("pool"),
+        canonicalStage: "vote",
+        canonicalRoute: chamber,
+      },
+    }),
+  );
+  return chamber;
+}
+
+for (const code of ["stage_closed", "vote_finalizing"] as const) {
+  test(`Chamber controls and result text refresh after ${code}`, async ({
+    page,
+  }) => {
+    const chamber = await installChamberPage(page, { viewer: other });
+    const ballot: ChamberProposalPageDto = {
+      ...chamberPage,
+      viewerAddress: other,
+      citizenVeto: {
+        ...chamberPage.citizenVeto,
+        available: true,
+        viewer: { eligible: true, currentVote: null },
+      },
+    };
+    await page.route(`**/api/proposals/${proposalId}/chamber`, (route) =>
+      route.fulfill({ json: ballot }),
+    );
+    await page.route("**/api/command", async (route) => {
+      ballot.ordinaryVoteClosed = true;
+      ballot.timeLeft = "Ended";
+      if (code === "vote_finalizing") {
+        ballot.votePassedAt = "2026-08-26T09:00:00Z";
+        ballot.voteFinalizesAt = "2026-08-27T09:00:00Z";
+      }
+      await route.fulfill({ status: 409, json: { error: { code } } });
+    });
+    await page.goto(chamber);
+    const vote = page.getByRole("button", { name: "Vote no" });
+    const veto = page.getByRole("button", {
+      name: "Citizen veto",
+      exact: true,
+    });
+    await expect(veto).toBeEnabled({ timeout: 15_000 });
+    await vote.click();
+    const message =
+      code === "stage_closed"
+        ? "Chamber voting has ended."
+        : "The post-vote veto period has ended.";
+    await expect(page.getByText(message, { exact: false })).toBeVisible();
+    await expect(page.getByText(/The ordinary vote passed/)).toHaveCount(0);
+    await expect(vote).toBeDisabled();
+    await expect(veto).toBeDisabled();
+  });
+}
+
+test("Chamber votes and scores follow the connected wallet", async ({
+  page,
+}) => {
+  const fixture = { viewer: other };
+  const chamber = await installChamberPage(page, fixture);
+  const second = "hmrSecondWallet2222222222222222222222222222222222222222";
+  const held = holdResponse();
+  const path = `**/api/proposals/${proposalId}/chamber`;
+  await page.route(path, async (route) => {
+    const viewerAddress = fixture.viewer;
+    if (viewerAddress === second) await held.pending;
+    await route.fulfill({
+      json: {
+        ...chamberPage,
+        viewerAddress,
+        scoreEnabled: true,
+        scoreLabel: "CM",
+        viewerVote:
+          viewerAddress === other
+            ? { choice: "yes", score: 9, updatedAt: "2026-08-27T09:00:00Z" }
+            : null,
+      },
+    });
+  });
+  await page.goto(chamber);
+  const currentVote = page.getByText(/Your current vote/);
+  await expect(currentVote).toContainText("Yes");
+  await expect(page.getByRole("spinbutton")).toHaveValue("9");
+  fixture.viewer = second;
+  const request = page.waitForRequest(path);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await request;
+  await expect(currentVote).toHaveCount(0);
+  held.release();
+  await expect(page.getByRole("spinbutton")).toHaveValue("5");
+  await expect(currentVote).toHaveCount(0);
+
+  let actor: string | undefined;
+  await page.route("**/api/command", async (route) => {
+    actor = route.request().postDataJSON().payload.expectedActorAddress;
+    fixture.viewer = other;
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: "session_wallet_changed" } },
+    });
+  });
+  await page.getByRole("button", { name: "Vote no" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Your vote was not recorded.",
+  );
+  expect(actor).toBe(second);
+  await expect(currentVote).toContainText("Yes");
 });
 
 test("a fast device clock cannot close grace or prevent a valid ballot", async ({
@@ -849,6 +1006,75 @@ test("the proposer returns a Proposal Pool entry through an explicit confirmatio
   expect(
     (command as { idempotencyKey?: string } | null)?.idempotencyKey,
   ).toBeTruthy();
+});
+
+async function submitWithdrawal(page: Page) {
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  await page.getByRole("button", { name: "Return to drafts" }).click();
+  const command = page.waitForRequest("**/api/command");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Return to drafts" })
+    .click();
+  await command;
+}
+
+test("a pending withdrawal reports failure even after grace expires", async ({
+  page,
+}) => {
+  const start = Date.parse("2026-08-27T09:00:00Z");
+  await page.clock.install({ time: new Date(start) });
+  await installProposalFixtures(page, {
+    viewer: owner,
+    pool: {
+      ...poolPage,
+      poolGraceEndsAt: new Date(start + 60_000).toISOString(),
+    },
+  });
+  const held = holdResponse();
+  await page.route("**/api/command", async (route) => {
+    await held.pending;
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: "pool_grace_ended" } },
+    });
+  });
+  await submitWithdrawal(page);
+  await page.clock.fastForward(61_000);
+  await expect(page.getByText(/voting paused/)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  held.release();
+  await expect(page.getByRole("alert")).toContainText(
+    "before your proposal could be returned to drafts",
+  );
+  await expect(
+    page.getByRole("button", { name: "Return to drafts" }),
+  ).toHaveCount(0);
+});
+
+test("a delayed withdrawal success respects navigation away from the Pool", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await installProposalFixtures(page, { viewer: owner });
+  const held = holdResponse();
+  await page.route("**/api/command", async (route) => {
+    await held.pending;
+    await route.fallback();
+  });
+  await submitWithdrawal(page);
+  await page.evaluate(() => {
+    history.pushState(null, "", "/app/proposals");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(
+    page.getByText("Create proposal", { exact: true }),
+  ).toBeVisible();
+  const response = page.waitForResponse("**/api/command");
+  held.release();
+  await (await response).finished();
+  await page.clock.runFor(250);
+  await expect(page).toHaveURL("/app/proposals");
 });
 
 test("a different viewer cannot see the Proposal Pool return action", async ({

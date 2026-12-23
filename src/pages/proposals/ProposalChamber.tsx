@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { ProposalPageHeader } from "@/components/ProposalPageHeader";
 import { HintLabel } from "@/components/Hint";
@@ -7,6 +7,7 @@ import {
   apiChamberVote,
   apiCitizenVetoVote,
   apiProposalChamberPage,
+  getApiErrorPayload,
 } from "@/lib/apiClient";
 import {
   getProposalChamberPageDerivation,
@@ -16,7 +17,7 @@ import {
   useProposalStageSync,
   useProposalTransitionNotice,
 } from "./hooks/useProposalStageSync";
-import { useAuth } from "@/app/auth/AuthContext";
+import { useAuth, useVerifyViewer } from "@/app/auth/AuthContext";
 import { ProposalDeliberation } from "./ProposalDeliberation";
 import { ProposalPageLoadingState } from "./shared/ProposalPageLoadingState";
 import { ProposalTimelineSection } from "./shared/ProposalTimelineSection";
@@ -30,6 +31,37 @@ import { FormationTeamMembership } from "./formation/FormationTeamMembership";
 
 const ProposalChamber: React.FC = () => {
   const { id } = useParams();
+  const { address } = useAuth();
+  const [rejectedFor, setRejectedFor] = useState<string | null>(null);
+  return (
+    <ChamberPage
+      key={`${id}:${address}`}
+      id={id}
+      walletChanged={rejectedFor === id}
+      onWalletChangeRejected={setRejectedFor}
+    />
+  );
+};
+
+function ChamberPage({
+  id,
+  walletChanged,
+  onWalletChangeRejected,
+}: {
+  id?: string;
+  walletChanged: boolean;
+  onWalletChangeRejected: (proposalId: string | null) => void;
+}) {
+  const auth = useAuth();
+  const verifyViewer = useVerifyViewer();
+  const loadChamber = useCallback(
+    async (proposalId: string) => {
+      const page = await apiProposalChamberPage(proposalId);
+      await verifyViewer(page.viewerAddress);
+      return page;
+    },
+    [verifyViewer],
+  );
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittingVetoKey, setSubmittingVetoKey] = useState<string | null>(
@@ -43,11 +75,10 @@ const ProposalChamber: React.FC = () => {
     timeline,
     timelineError,
   } = useProposalPageData({
-    id,
-    loadPage: apiProposalChamberPage,
+    id: auth.loading && !auth.address ? undefined : id,
+    loadPage: loadChamber,
     pageErrorFallback: "Failed to load proposal",
   });
-  const auth = useAuth();
   const syncProposalStage = useProposalStageSync(id);
   const transitionNotice = useProposalTransitionNotice();
 
@@ -78,8 +109,9 @@ const ProposalChamber: React.FC = () => {
   });
   const ordinaryVoteGate = getProposalOrdinaryVoteGate({
     auth,
-    closedReason:
-      "Ordinary chamber voting is closed. Only veto actions remain in this window.",
+    closedReason: chamberPage.vetoWindowOpen
+      ? "Ordinary chamber voting is closed. Only veto actions remain in this window."
+      : "Voting has ended.",
     submitting,
     viewerIsProposer: chamberPage.viewerIsProposer,
     votingClosed: chamberPage.ordinaryVoteClosed,
@@ -106,16 +138,28 @@ const ProposalChamber: React.FC = () => {
     }
     setSubmitting(true);
     setSubmitError(null);
+    onWalletChangeRejected(null);
     try {
       await apiChamberVote({
         proposalId: id,
         choice,
         score: choice === "yes" && proposal?.scoreEnabled ? score : undefined,
+        expectedActorAddress: auth.address ?? undefined,
       });
       const redirected = await syncProposalStage();
       if (redirected) return;
       await loadPage();
     } catch (error) {
+      const code = getApiErrorPayload(error)?.error?.code;
+      if (code === "session_wallet_changed") {
+        onWalletChangeRejected(id);
+        await auth.refresh();
+        return;
+      }
+      if (code === "stage_closed" || code === "vote_finalizing") {
+        // Voting may close while the canonical route remains unchanged.
+        await loadPage().catch(() => null);
+      }
       setSubmitError((error as Error).message);
     } finally {
       setSubmitting(false);
@@ -158,6 +202,11 @@ const ProposalChamber: React.FC = () => {
         proposer={proposal.proposer}
         stageLinks={stageLinks}
       >
+        {walletChanged ? (
+          <p role="alert" className="text-center text-sm text-destructive">
+            The connected wallet changed. Your vote was not recorded.
+          </p>
+        ) : null}
         <ProposalChamberHeaderActions
           id={id}
           milestoneVoteIndex={chamberPage.milestoneVoteIndex}
@@ -260,6 +309,6 @@ const ProposalChamber: React.FC = () => {
       />
     </ProposalPageShell>
   );
-};
+}
 
 export default ProposalChamber;

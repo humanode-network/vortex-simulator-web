@@ -42,6 +42,12 @@ const ACTIVE_REASON_COPY: Record<
     detail: "You met both the Pool and Chamber targets in the previous era.",
     tone: "ok",
   },
+  bootstrap_exemption: {
+    label: "Bootstrap exemption",
+    detail:
+      "Governors on the era 0 opening roster retained Active status even if they missed a voting target.",
+    tone: "primary",
+  },
   missed_pool_requirement: {
     label: "Pool requirement missed",
     detail: "You fell short of the Pool target in the previous era.",
@@ -107,7 +113,7 @@ export function getActiveGovernorReasonCopy(reason: ActiveGovernorReasonDto) {
 
 type OpportunityTargets = Pick<
   GovernorOpportunityAccountingDto,
-  "pool" | "chamber" | "onEraRoster"
+  "pool" | "chamber" | "onEraRoster" | "bootstrapExempt"
 >;
 
 // The server computes pending totals across the whole category. Visible rows
@@ -182,15 +188,19 @@ export function getGovernorOpportunityStateCopy(
       tone: "neutral",
     };
   }
-  if (targets?.onEraRoster === false && item.state !== "excluded") {
+  if (
+    (targets?.onEraRoster === false || targets?.bootstrapExempt) &&
+    item.state !== "excluded"
+  ) {
     return {
       label: item.participated
         ? "Vote recorded"
         : item.state === "available"
           ? "Optional vote"
           : "Voting closed",
-      detail:
-        "You were outside this era’s opening roster. Your votes affect proposals without creating an activity requirement this era.",
+      detail: targets.bootstrapExempt
+        ? "Votes affect proposal outcomes. Your Active status is protected during era 0."
+        : "You were outside this era’s opening roster. Your votes affect proposals without creating an activity requirement this era.",
       tone: "neutral",
     };
   }
@@ -321,6 +331,7 @@ export function isOutstandingGovernorOpportunity(
   return (
     item.state === "available" &&
     targets?.onEraRoster !== false &&
+    !targets?.bootstrapExempt &&
     !item.votingClosed &&
     !item.votingRestricted &&
     !item.awaitingTally &&

@@ -318,6 +318,100 @@ test("Governor opportunity accounting is explainable and server-filtered", async
   ).toHaveCount(0);
 });
 
+test("a failed refresh preserves the ledger and a later success clears the warning", async ({
+  page,
+}) => {
+  await installFixtures(page, true, new Date("2026-09-10T00:00:00Z"));
+  let state: "ok" | "unavailable" | "fallback" = "ok";
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), true);
+    if (state === "unavailable")
+      return route.fulfill({
+        status: 503,
+        json: {
+          error: { message: "Governor progress is temporarily unavailable" },
+        },
+      });
+    if (state === "fallback")
+      return route.fulfill({
+        json: {
+          ...data,
+          eraActivity: {
+            era: "Era 0",
+            actions: [],
+            required: 0,
+            completed: 0,
+            timeLeft: "—",
+          },
+          opportunityAccounting: undefined,
+          rollup: undefined,
+        },
+      });
+    return route.fulfill({ json: data });
+  });
+  await page.goto("/app/my-governance");
+  const result = page.getByText("Era 3 result · Stable");
+  const warning = page.getByText(/Could not refresh My Governance/);
+  await expect(result).toBeVisible();
+  for (const failure of ["unavailable", "fallback"] as const) {
+    state = failure;
+    await page.clock.fastForward(61_000);
+    await expect(warning).toBeVisible();
+    await expect(result).toBeVisible();
+    await expect(page.getByText("Review opportunity history")).toBeVisible();
+    state = "ok";
+    await page.clock.fastForward(61_000);
+    await expect(warning).toHaveCount(0);
+  }
+});
+
+test("era 0 protects Active status and explains the exemption after rollover", async ({
+  page,
+}) => {
+  await installFixtures(page, true, new Date("2026-09-10T00:00:00Z"));
+  let era = 0;
+  await page.route("**/api/clock", (route) =>
+    route.fulfill({
+      json: { currentEra: era, nextEraAt: "2026-09-19T00:00:00.000Z" },
+    }),
+  );
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), true);
+    return route.fulfill({
+      json: {
+        ...data,
+        eraActivity: { ...data.eraActivity, era: String(era) },
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          bootstrapExempt: era === 0,
+          activeGovernorReason:
+            era === 0 ? "not_evaluated_yet" : "bootstrap_exemption",
+        },
+        rollup:
+          era === 0 ? undefined : { ...data.rollup, era: 0, completedTotal: 1 },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await expect(
+    page.getByText("Bootstrap exemption", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Losing status", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Optional during era 0")).toHaveCount(2);
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
+  era = 1;
+  await page.clock.fastForward(61_000);
+  await expect(page.getByText("Era 0 result · Stable")).toBeVisible();
+  await expect(
+    page.getByText("Active Governor this era", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Bootstrap exemption", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/You met both the Pool/)).toHaveCount(0);
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(1);
+});
+
 test("a Governor outside the opening roster can vote without an assessment", async ({
   page,
 }) => {
@@ -674,15 +768,20 @@ test("Urgent Feed uses the same verified opportunity projection", async ({
   await expect(page.getByText("Optional chamber decision")).toHaveCount(0);
 });
 
-test("Urgent Feed refreshes a restriction on page two when totals and the first page stay the same", async ({
-  page,
-}) => {
+async function installSecondPageFeed(
+  page: Page,
+  state: { restricted: boolean; unavailable: boolean },
+) {
   await installFixtures(page, true, new Date("2026-09-10T00:00:00Z"));
-  let restricted = true;
   await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
     const url = new URL(route.request().url());
     const data = governanceResponse(url, true);
     const offset = Number(url.searchParams.get("opportunityOffset") ?? 0);
+    if (offset === 50 && state.unavailable)
+      return route.fulfill({
+        status: 503,
+        json: { error: { message: "Service unavailable" } },
+      });
     const pools = Array.from({ length: 50 }, (_, i) => ({
       ...opportunities[0],
       proposalTitle: `Pool ${i}`,
@@ -692,7 +791,7 @@ test("Urgent Feed refreshes a restriction on page two when totals and the first 
     const vote = {
       ...opportunities[4],
       proposalTitle: "Required Chamber vote",
-      votingRestricted: restricted,
+      votingRestricted: state.restricted,
       exclusionReason: "court_voting_restriction",
     };
     return route.fulfill({
@@ -700,7 +799,7 @@ test("Urgent Feed refreshes a restriction on page two when totals and the first 
         ...data,
         opportunityAccounting: {
           ...data.opportunityAccounting,
-          snapshotId: restricted ? "restricted" : "open",
+          snapshotId: state.restricted ? "restricted" : "open",
           pool: {
             raw: 75,
             accountable: 75,
@@ -727,14 +826,37 @@ test("Urgent Feed refreshes a restriction on page two when totals and the first 
     });
   });
   await page.goto("/app/feed");
+}
+
+test("Urgent Feed retries a failed second page with the same snapshot", async ({
+  page,
+}) => {
+  const state = { restricted: false, unavailable: true };
+  await installSecondPageFeed(page, state);
+  const warning = page.getByText(/Feed unavailable/);
+  await expect(warning).toBeVisible();
+  state.unavailable = false;
+  await page.clock.fastForward(61_000);
+  await expect(
+    page.getByText("Required Chamber vote", { exact: true }),
+  ).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(1);
+});
+
+test("Urgent Feed refreshes a restriction on page two when totals and the first page stay the same", async ({
+  page,
+}) => {
+  const state = { restricted: true, unavailable: false };
+  await installSecondPageFeed(page, state);
   const empty = page.getByText("No feed activity yet.");
   const ballot = page.getByText("Required Chamber vote", { exact: true });
   await expect(empty).toBeVisible();
-  restricted = false;
+  state.restricted = false;
   await page.clock.fastForward(61_000);
   await expect(ballot).toBeVisible();
   await expect(page.locator("#sidebar-urgent-count")).toHaveCount(1);
-  restricted = true;
+  state.restricted = true;
   await page.clock.fastForward(61_000);
   await expect(empty).toBeVisible();
   await expect(ballot).toHaveCount(0);

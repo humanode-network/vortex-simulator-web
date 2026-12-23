@@ -213,9 +213,10 @@ function PoolPage({
           chamber={proposal.chamber}
           proposer={proposal.proposer}
           actions={
-            viewerIsProposer && id && !readOnly && !awaitingTally ? (
+            viewerIsProposer && id ? (
               <ReturnProposalToDraftAction
                 proposalId={id}
+                closed={readOnly || awaitingTally}
                 onStageChanged={syncProposalStage}
               />
             ) : undefined

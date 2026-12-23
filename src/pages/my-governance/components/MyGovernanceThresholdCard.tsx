@@ -65,9 +65,11 @@ export function MyGovernanceThresholdCard({
       }));
 
   const outsideRoster = opportunityAccounting?.onEraRoster === false;
-  const status = outsideRoster
-    ? null
-    : governingStatusForCategories(categories.map(({ summary }) => summary));
+  const bootstrap = opportunityAccounting?.bootstrapExempt === true;
+  const status =
+    outsideRoster || bootstrap
+      ? null
+      : governingStatusForCategories(categories.map(({ summary }) => summary));
 
   return (
     <GlassySection
@@ -79,7 +81,9 @@ export function MyGovernanceThresholdCard({
         <GlassyTile className="px-4 py-3 text-sm text-muted">
           {outsideRoster
             ? "Only Governors on the opening roster are assessed this era. You can still vote on proposals where you are eligible."
-            : "To earn Active status next era, meet both targets by era close. Each requires one third of the counted stages, rounded up separately. Stages only count if they reach their exposure period in the era they opened."}
+            : bootstrap
+              ? "Governors on the era 0 opening roster retain Active status next era. Voting targets are shown for reference."
+              : "To earn Active status next era, meet both targets by era close. Each requires one third of the counted stages, rounded up separately. Stages only count if they reach their exposure period in the era they opened."}
         </GlassyTile>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
@@ -119,6 +123,8 @@ export function MyGovernanceThresholdCard({
                 <HintLabel termId={status.termId}>{status.label}</HintLabel>
               ) : outsideRoster ? (
                 "No assessment"
+              ) : bootstrap ? (
+                "Bootstrap exemption"
               ) : (
                 "—"
               ),
@@ -144,6 +150,7 @@ export function MyGovernanceThresholdCard({
                 key={label}
                 label={label}
                 summary={summary}
+                bootstrap={bootstrap}
               />
             ))}
           </div>

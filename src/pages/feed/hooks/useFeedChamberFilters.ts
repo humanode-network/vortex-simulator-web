@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useEffectEvent, useReducer, useState } from "react";
 
 import { loadFeedViewer } from "@/lib/feedUrgent";
 import type { FeedScope } from "@/lib/feedScopeRouting";
@@ -7,9 +7,11 @@ import type { GovernorOpportunityAccountingDto } from "@/types/api";
 export function useFeedChamberFilters(input: {
   address?: string | null;
   feedScope: FeedScope;
+  loadError: string | null;
   onLoadError: (message: string) => void;
 }) {
   const { address, feedScope, onLoadError } = input;
+  const needsRetry = useEffectEvent(() => Boolean(input.loadError));
   const [chamberFilters, setChamberFilters] = useState<string[] | null>(null);
   const [chambersLoading, setChambersLoading] = useState(false);
   const [viewerGovernorActive, setViewerGovernorActive] = useState(false);
@@ -54,7 +56,10 @@ export function useFeedChamberFilters(input: {
         // An older server can only confirm an unchanged single-page result.
         const snapshot = JSON.stringify(viewer);
         const ledger = viewer.governorOpportunities;
+        // A later opportunity page or an event stream may have failed
+        // even though the viewer snapshot loaded successfully.
         if (
+          !needsRetry() &&
           previous === snapshot &&
           (!ledger ||
             ledger.snapshotId ||

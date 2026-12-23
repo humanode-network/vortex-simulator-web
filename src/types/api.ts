@@ -579,6 +579,7 @@ export type GovernorOpportunityExclusionReasonDto =
   | "court_voting_restriction";
 export type ActiveGovernorReasonDto =
   | "qualified_previous_era"
+  | "bootstrap_exemption"
   | "missed_pool_requirement"
   | "missed_chamber_requirement"
   | "missed_pool_and_chamber_requirements"
@@ -615,6 +616,7 @@ export type GovernorOpportunityItemDto = {
 export type GovernorOpportunityAccountingDto = {
   snapshotId?: string;
   onEraRoster?: boolean;
+  bootstrapExempt?: boolean;
   exposureSeconds: number;
   activeGovernorReason: ActiveGovernorReasonDto;
   pool: GovernorOpportunitySummaryDto;
@@ -967,6 +969,7 @@ export type PoolProposalPageDto = {
 };
 
 export type ChamberProposalPageDto = {
+  viewerAddress?: string | null;
   title: string;
   proposer: string;
   proposerId: string;

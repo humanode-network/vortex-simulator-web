@@ -14,9 +14,38 @@ export function poolGraceSecondsLeft(
     : null;
 }
 
-// Sample monotonic time at request start. A cached page or a local
-// ballot update must keep ageing even when the device clock is incorrect.
+// The server samples near the end of request processing. Anchor that time
+// at receipt so a slow query isn't deducted from the countdown twice.
 export type TimedPoolPage = PoolProposalPageDto & { sampledAt?: number };
+
+export function samplePoolPage(
+  page: PoolProposalPageDto,
+  previous?: TimedPoolPage | null,
+  receivedAt = performance.now(),
+): TimedPoolPage {
+  let sampledAt = receivedAt;
+  if (
+    previous?.poolGraceEndsAt &&
+    previous.poolGraceEndsAt === page.poolGraceEndsAt
+  ) {
+    if (poolSecondsRemaining(previous, receivedAt) === 0)
+      return { ...page, sampledAt, timeLeft: "Finalizing" };
+    // Keep ageing the previous sample while the response is in transit.
+    // A stale response must never extend the same deadline.
+    if (
+      previous.sampledAt !== undefined &&
+      previous.serverNow &&
+      page.serverNow
+    ) {
+      const elapsed =
+        toTimestampMs(page.serverNow, NaN) -
+        toTimestampMs(previous.serverNow, NaN);
+      if (Number.isFinite(elapsed))
+        sampledAt = Math.min(receivedAt, previous.sampledAt + elapsed);
+    }
+  }
+  return { ...page, sampledAt };
+}
 
 export function poolSecondsRemaining(
   page: Pick<

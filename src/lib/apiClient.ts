@@ -283,6 +283,7 @@ export async function apiChamberVote(input: {
   proposalId: string;
   choice: ChamberVoteChoice;
   score?: number;
+  expectedActorAddress?: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -296,6 +297,7 @@ export async function apiChamberVote(input: {
     payload: {
       proposalId: input.proposalId,
       choice: input.choice,
+      expectedActorAddress: input.expectedActorAddress,
       ...(input.choice === "yes" && typeof input.score === "number"
         ? { score: input.score }
         : {}),

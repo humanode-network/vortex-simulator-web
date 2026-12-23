@@ -83,6 +83,10 @@ async function readGovernance(
     });
     await verifyViewer(fresh.viewerAddress);
     let accounting = fresh.opportunityAccounting;
+    // Older servers can return anonymous defaults after a failed read.
+    // Keep the last complete ledger and use the normal refresh warning.
+    if (!accounting && (prior || fresh.eraActivity.era === "Era 0"))
+      throw new Error("Governor progress is temporarily unavailable.");
     if (!accounting) return fresh;
     if (previous) {
       if (
@@ -150,7 +154,7 @@ export function useMyGovernancePageData() {
             nextClock &&
             Number(fresh.eraActivity.era) !== nextClock.currentEra
           )
-            nextClock = null;
+            throw new Error("The governing era changed. Please try again.");
         }
         if (request !== revision.current) return;
         if (
