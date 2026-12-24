@@ -260,39 +260,7 @@ export function getPoolProposalListStats(poolPage: PoolStatsInput) {
   };
 }
 
-export function getChamberProposalListStats(chamberPage: ChamberStatsInput) {
-  const activeGovernors = Math.max(1, chamberPage.activeGovernors);
-  const yesTotal = chamberPage.votes.yes;
-  const noTotal = chamberPage.votes.no;
-  const abstainTotal = chamberPage.votes.abstain;
-  const totalVotes = yesTotal + noTotal + abstainTotal;
-  const engaged = totalVotes;
-  const quorumNeeded = chamberPage.quorumNeeded;
-  const quorumPercent = Math.round((engaged / activeGovernors) * 100);
-  const quorumNeededPercent = Math.round(
-    (quorumNeeded / activeGovernors) * 100,
-  );
-  const yesPercentOfQuorum =
-    engaged > 0 ? Math.round((yesTotal / engaged) * 100) : 0;
-
-  return {
-    activeGovernors,
-    yesTotal,
-    noTotal,
-    abstainTotal,
-    totalVotes,
-    engaged,
-    quorumNeeded,
-    quorumPercent,
-    quorumNeededPercent,
-    yesPercentOfQuorum,
-    meetsQuorum: engaged >= quorumNeeded,
-    meetsPassing: yesPercentOfQuorum >= 66.6,
-    yesWidth: totalVotes ? (yesTotal / totalVotes) * 100 : 0,
-    noWidth: totalVotes ? (noTotal / totalVotes) * 100 : 0,
-    abstainWidth: totalVotes ? (abstainTotal / totalVotes) * 100 : 0,
-  };
-}
+export { getBallotStats as getChamberProposalListStats } from "@/lib/ballotStats";
 
 export function getProposalListKeyStats({
   proposal,

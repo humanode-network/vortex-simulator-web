@@ -1,3 +1,4 @@
+import { useExpandedBallot } from "@/pages/proposals/hooks/useExpandedBallot";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -6,67 +7,15 @@ import {
   proposalIdFromHref,
 } from "@/lib/feedUi";
 import {
-  apiProposalChamberPage,
-  apiProposalChamberVetoPage,
-  apiProposalCitizenVetoPage,
   apiProposalFinishedPage,
   apiProposalFormationPage,
 } from "@/lib/apiClient";
 import { usePoolRefresh } from "@/pages/proposals/pool/usePoolRefresh";
 import type {
-  ChamberProposalPageDto,
-  ChamberVetoProposalPageDto,
-  CitizenVetoProposalPageDto,
   FeedItemDto,
   PoolProposalPageDto,
   ProposalFinishedPageDto,
 } from "@/types/api";
-
-export type FeedBallot = {
-  chamberPage?: ChamberProposalPageDto;
-  citizenVetoPage?: CitizenVetoProposalPageDto;
-  chamberVetoPage?: ChamberVetoProposalPageDto;
-};
-
-// A proposal can have several votes. Scope each read to the expanded feed
-// record, which includes the Governor opportunity's occurrence ID.
-function useExpandedBallot(
-  item: FeedItemDto | undefined,
-  proposalId: string | undefined,
-) {
-  const [detail, setDetail] = useState<{
-    item: FeedItemDto;
-    ballot: FeedBallot;
-  } | null>(null);
-  useEffect(() => {
-    setDetail(null);
-    if (!item || !proposalId || hasFinishedRoute(item.href)) return;
-    let active = true;
-    const load = async (): Promise<FeedBallot | undefined> => {
-      if (item.stage === "vote")
-        return { chamberPage: await apiProposalChamberPage(proposalId) };
-      if (item.stage === "citizen_veto")
-        return {
-          citizenVetoPage: await apiProposalCitizenVetoPage(proposalId),
-        };
-      if (item.stage === "chamber_veto")
-        return {
-          chamberVetoPage: await apiProposalChamberVetoPage(proposalId),
-        };
-    };
-    void load()
-      .then((ballot) => {
-        if (active && ballot) setDetail({ item, ballot });
-      })
-      .catch(() => {
-        // The card still links to the proposal. Reopening it retries the read.
-      });
-    return () => {
-      active = false;
-    };
-  }, [item, proposalId]);
-  return detail && detail.item === item ? detail.ballot : null;
-}
 
 export function useFeedDetailPages(input: {
   expandedKey: string | null;

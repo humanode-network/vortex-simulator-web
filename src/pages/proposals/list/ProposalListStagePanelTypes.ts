@@ -11,8 +11,7 @@ export type ProposalPoolSnapshotProps = {
 };
 
 export type ProposalChamberSnapshotProps = {
-  formationEligible: boolean;
-  passingRule: string;
+  formationEligible?: boolean;
   timeLeft: string;
   stats: ReturnType<typeof getChamberProposalListStats>;
 };

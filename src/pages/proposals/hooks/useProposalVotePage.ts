@@ -12,6 +12,8 @@ import type { VoteRouteProps } from "../shared/VoteRoute";
 import { useProposalPageData } from "./useProposalPageData";
 import { useProposalStageSync } from "./useProposalStageSync";
 
+const BALLOT_REFRESH_MS = 30_000;
+
 type BallotPage =
   | ChamberProposalPageDto
   | CitizenVetoProposalPageDto
@@ -47,10 +49,12 @@ export function useProposalVotePage<T extends BallotPage>(
 ) {
   const auth = useAuth();
   const verifyViewer = useVerifyViewer();
+  const lastRead = useRef(0);
   const loadPage = useCallback(
     async (proposalId: string) => {
       const page = await fetchPage(proposalId);
       await verifyViewer(page.viewerAddress);
+      lastRead.current = performance.now();
       return page;
     },
     [fetchPage, verifyViewer],
@@ -86,9 +90,16 @@ export function useProposalVotePage<T extends BallotPage>(
   };
 
   const syncProposalStage = useProposalStageSync(id, {
-    onSameStage(status) {
+    onSameStage(status, refocused) {
       if (busy.current || !data.page) return;
-      if (refreshIssue || ballotChanged(data.page, status)) {
+      // Status tracks the stage, not other tabs' recasts or time remaining.
+      // Refresh those details on return and periodically while visible.
+      if (
+        refreshIssue ||
+        refocused ||
+        performance.now() - lastRead.current >= BALLOT_REFRESH_MS ||
+        ballotChanged(data.page, status)
+      ) {
         busy.current = true;
         void refreshBallot().finally(() => {
           busy.current = false;

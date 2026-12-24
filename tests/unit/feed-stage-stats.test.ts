@@ -66,6 +66,44 @@ test("getFeedChamberStats calculates quorum, passing, and vote widths", () => {
   expect(stats.abstainWidth).toBe(0);
 });
 
+test("referendum quorum uses the extra human node from the API", () => {
+  const page = {
+    activeGovernors: 6,
+    eligibleVoters: 6,
+    voterLabel: "Human nodes",
+    voteKind: "referendum",
+    attentionQuorum: 0.33,
+    quorumNeeded: 3,
+    votes: { yes: 2, no: 0, abstain: 0 },
+  } as ChamberProposalPageDto;
+  expect(getFeedChamberStats(page)).toMatchObject({
+    voterLabel: "Human nodes",
+    quorumNeeded: 3,
+    quorumNeededPercent: 50,
+    quorumPercent: 33,
+    meetsQuorum: false,
+  });
+  page.votes.abstain = 1;
+  expect(getFeedChamberStats(page).meetsQuorum).toBe(true);
+});
+
+test("integer Yes threshold includes abstentions and ignores display rounding", () => {
+  const page = {
+    activeGovernors: 600,
+    quorumNeeded: 199,
+    votes: { yes: 333, no: 166, abstain: 1 },
+  } as ChamberProposalPageDto;
+  expect(getFeedChamberStats(page)).toMatchObject({
+    yesNeeded: 334,
+    meetsPassing: false,
+    passingDetail: "334 yes votes needed at current participation",
+  });
+  page.votes = { yes: 334, no: 165, abstain: 1 };
+  expect(getFeedChamberStats(page).meetsPassing).toBe(true);
+  page.votes = { yes: 0, no: 0, abstain: 0 };
+  expect(getFeedChamberStats(page).meetsPassing).toBe(false);
+});
+
 test("getFeedFormationStats parses progress, team, and milestones", () => {
   expect(
     getFeedFormationStats({

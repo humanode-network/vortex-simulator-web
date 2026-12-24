@@ -13,11 +13,11 @@ import {
   getFeedPoolStats,
 } from "@/lib/feedStageStats";
 import type { FeedItemDto, ProposalFinishedPageDto } from "@/types/api";
-import type { FeedBallot } from "../hooks/useFeedDetailPages";
+import type { ExpandedBallot } from "@/pages/proposals/hooks/useExpandedBallot";
 import { FeedExpandedContent } from "./FeedExpandedContent";
 
 type FeedListSectionProps = {
-  ballot: FeedBallot | null;
+  ballot: ExpandedBallot | null;
   expandedKey: string | null;
   feedListRef: RefObject<HTMLDivElement | null>;
   finishedPagesById: Record<string, ProposalFinishedPageDto | undefined>;

@@ -51,7 +51,6 @@ export function ProposalPoolSnapshot({
 
 export function ProposalChamberSnapshot({
   formationEligible,
-  passingRule,
   stats,
   timeLeft,
 }: ProposalChamberSnapshotProps) {
@@ -106,13 +105,13 @@ export function ProposalChamberSnapshot({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <StageDataTile
           title="Voting quorum"
-          description={`Governors ${stats.engaged} / ${stats.activeGovernors} (needs ${stats.quorumNeeded})`}
+          description={`${stats.voterLabel} ${stats.engaged} / ${stats.eligibleVoters} (needs ${stats.quorumNeeded})`}
           value={`${stats.quorumPercent}% / ${stats.quorumNeededPercent}%`}
           tone={stats.meetsQuorum ? "ok" : "warn"}
         />
         <StageDataTile
           title="Passing"
-          description={passingRule}
+          description={stats.passingDetail}
           value={`${stats.yesPercentOfQuorum}% yes`}
           tone={stats.meetsPassing ? "ok" : "warn"}
         />
@@ -123,11 +122,13 @@ export function ProposalChamberSnapshot({
         />
       </div>
 
-      <p className="text-xs text-muted">
-        {formationEligible
-          ? "If this passes, it moves to Formation for execution."
-          : "If this passes, it stays a non-formation governance decision."}
-      </p>
+      {formationEligible !== undefined && (
+        <p className="text-xs text-muted">
+          {formationEligible
+            ? "If this passes, it moves to Formation for execution."
+            : "If this passes, it stays a non-formation governance decision."}
+        </p>
+      )}
     </div>
   );
 }

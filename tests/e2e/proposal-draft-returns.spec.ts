@@ -714,6 +714,45 @@ test("the same Chamber route refreshes a new milestone and its veto window", asy
   await expect(vote).toBeDisabled();
 });
 
+test("a same-ballot refresh preserves the local Chamber score", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const ballot: ChamberProposalPageDto = {
+    ...chamberPage,
+    scoreEnabled: true,
+    scoreLabel: "CM",
+  };
+  await installBallot(page, ballot);
+  const score = page.getByRole("spinbutton");
+  await score.fill("9");
+  ballot.votes = { yes: 2, no: 1, abstain: 0 };
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("2 / 1 / 0", { exact: true })).toBeVisible();
+  await expect(score).toHaveValue("9");
+});
+
+test("referendum detail uses the integer passing threshold", async ({
+  page,
+}) => {
+  await installBallot(page, {
+    ...chamberPage,
+    voteKind: "referendum",
+    voterLabel: "Human nodes",
+    eligibleVoters: 600,
+    activeGovernors: 600,
+    engagedVoters: 500,
+    engagedGovernors: 500,
+    quorumNeeded: 199,
+    attentionQuorum: 0.33,
+    votes: { yes: 333, no: 167, abstain: 0 },
+  });
+  await expect(
+    page.getByText("334 yes votes needed at current participation"),
+  ).toBeVisible();
+  await expect(page.getByText("500 / 199 human nodes")).toBeVisible();
+});
+
 test("a stale Chamber command identifies the viewed ballot and reloads after a conflict", async ({
   page,
 }) => {
@@ -985,6 +1024,75 @@ for (const stage of ["vote", "failed"] as const) {
     await expect(page.getByText(/Meeting both thresholds/)).toHaveCount(0);
   });
 }
+
+test("a Pool promotion refreshes expanded milestone details in the proposal list", async ({
+  page,
+}) => {
+  const start = new Date("2026-08-27T09:00:00Z");
+  await page.clock.install({ time: start });
+  const pool: PoolProposalPageDto = {
+    ...poolPage,
+    currentStage: "pool",
+    poolGraceEndsAt: new Date(start.getTime() + 60_000).toISOString(),
+    timeLeft: "1m",
+  };
+  await installProposalFixtures(page, { viewer: other, pool });
+  let milestone = 1;
+  const item = graceListItem(pool, start);
+  const reads: number[] = [];
+  await page.route("**/api/proposals", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          item,
+          {
+            ...item,
+            id: "another-policy",
+            title: "Decision M" + milestone,
+            stage: "vote",
+            summaryPill: "Chamber vote",
+            href: "/app/proposals/another-policy/chamber",
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(`**/api/proposals/${proposalId}/chamber`, (route) =>
+    route.fulfill({ json: chamberPage }),
+  );
+  await page.route("**/api/proposals/another-policy/chamber", (route) => {
+    reads.push(milestone);
+    return route.fulfill({
+      json: {
+        ...chamberPage,
+        voteKind: "milestone",
+        milestoneIndex: milestone,
+        occurrenceStartedAt: new Date(
+          start.getTime() + milestone * 60_000,
+        ).toISOString(),
+        votes:
+          milestone === 1
+            ? { yes: 2, no: 0, abstain: 0 }
+            : { yes: 0, no: 2, abstain: 0 },
+        timeLeft: milestone === 1 ? "1h 30m" : "4d 00h",
+      },
+    });
+  });
+  await page.goto("/app/proposals");
+  await page.getByRole("button", { name: /Decision M1/ }).click();
+  await expect(page.getByText("Yes 2", { exact: true })).toBeVisible();
+  await page.clock.fastForward(61_000);
+  milestone = 2;
+  pool.currentStage = "vote";
+  pool.poolGraceEndsAt = null;
+  item.stage = "vote";
+  item.poolGraceEndsAt = null;
+  await page.getByRole("button", { name: /Revision-safe policy/ }).click();
+  await page.getByRole("button", { name: /Decision M2/ }).click();
+  await expect(page.getByText("No 2", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Total 2 · Time left 4d 00h/)).toBeVisible();
+  expect(reads).toEqual([1, 2]);
+});
 
 test("a delayed final tally cannot redirect a viewer who has left the proposal", async ({
   page,
@@ -1482,6 +1590,8 @@ for (const kind of ["citizen", "chamber"] as const) {
     const voteRoute = `/app/proposals/${proposalId}/chamber`;
     let milestone = 1;
     let closed = false;
+    let choice = "keep";
+    let timeLeft = "1h 00m";
     const opened = () =>
       milestone === 1
         ? chamberPage.occurrenceStartedAt
@@ -1502,7 +1612,7 @@ for (const kind of ["citizen", "chamber"] as const) {
     await page.route(`**/api/proposals/${proposalId}/${kind}-veto`, (route) => {
       const viewer = {
         eligible: true,
-        currentVote: fixture.viewer === other ? "keep" : null,
+        currentVote: fixture.viewer === other ? choice : null,
       };
       return route.fulfill({
         json: {
@@ -1511,7 +1621,7 @@ for (const kind of ["citizen", "chamber"] as const) {
           title: `Milestone M${milestone}`,
           votePassedAt: null,
           vetoWindowClosed: closed,
-          timeLeft: closed ? "Ended" : "2d",
+          timeLeft: closed ? "Ended" : timeLeft,
           viewerAddress: fixture.viewer,
           occurrenceStartedAt: opened(),
           milestoneIndex: milestone,
@@ -1543,6 +1653,23 @@ for (const kind of ["citizen", "chamber"] as const) {
     await page.goto(`/app/proposals/${proposalId}/${kind}-veto`);
     const veto = page.getByRole("button", { name: "Veto", exact: true });
     await expect(page.getByRole("button", { name: "Keep cast" })).toBeVisible();
+    if (kind === "chamber") {
+      await expect(page.getByText("Two-thirds", { exact: true })).toBeVisible();
+      await expect(
+        page.getByText(/Only chambers with at least one eligible voter count/),
+      ).toBeVisible();
+    }
+    // A recast in another tab changes neither stage nor occurrence.
+    choice = "veto";
+    timeLeft = "5m";
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByRole("button", { name: "Veto cast" })).toBeVisible();
+    await expect(page.getByText("5m", { exact: true }).first()).toBeVisible();
+    choice = "keep";
+    timeLeft = "4m";
+    await page.clock.fastForward(36_000);
+    await expect(page.getByRole("button", { name: "Keep cast" })).toBeVisible();
+    await expect(page.getByText("4m", { exact: true }).first()).toBeVisible();
     fixture.viewer = second;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(

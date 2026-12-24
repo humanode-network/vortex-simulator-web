@@ -192,7 +192,7 @@ export function useProposalStageSync(
   proposalId: string | undefined,
   options?: {
     paused?: RefObject<boolean>;
-    onSameStage?: (status: ProposalStatusDto) => void;
+    onSameStage?: (status: ProposalStatusDto, refocused: boolean) => void;
   },
 ): () => Promise<boolean> {
   const location = useLocation();
@@ -204,6 +204,7 @@ export function useProposalStageSync(
     callback.current = onSameStage;
   }, [onSameStage]);
   const pending = useRef(0);
+  const refocused = useRef(false);
   const syncNow = useCallback(
     async (enforceVisibility = false): Promise<boolean> => {
       if (!proposalId || !isCurrent() || paused?.current) return false;
@@ -219,7 +220,10 @@ export function useProposalStageSync(
           isCurrent: () => isCurrent() && !paused?.current,
           // A manual sync after a command already reloads its own page.
           onSameStage: enforceVisibility
-            ? (status) => callback.current?.(status)
+            ? (status) => {
+                callback.current?.(status, refocused.current);
+                refocused.current = false;
+              }
             : undefined,
         });
       } catch {
@@ -234,14 +238,20 @@ export function useProposalStageSync(
   useEffect(() => {
     if (!proposalId) return;
     const poll = () => void syncNow(true);
+    const onFocus = () => {
+      if (document.visibilityState !== "visible") return;
+      // Preserve the request for details if a status poll is in flight.
+      refocused.current = true;
+      poll();
+    };
     poll();
     const timer = window.setInterval(poll, PROPOSAL_STAGE_SYNC_INTERVAL_MS);
-    window.addEventListener("focus", poll);
-    document.addEventListener("visibilitychange", poll);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", poll);
-      document.removeEventListener("visibilitychange", poll);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
   }, [proposalId, syncNow]);
 

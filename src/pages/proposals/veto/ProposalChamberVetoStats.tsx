@@ -22,6 +22,10 @@ export const ProposalChamberVetoStats: React.FC<
   return (
     <section className="space-y-4">
       <SectionHeader>Chamber veto window</SectionHeader>
+      <p className="text-sm text-muted">
+        Only chambers with at least one eligible voter count. The proposer
+        cannot vote on their own proposal.
+      </p>
       {voteCount === 0 ? (
         <Surface
           variant="panelAlt"
@@ -56,7 +60,7 @@ export const ProposalChamberVetoStats: React.FC<
         />
         <StatTile
           label="Threshold"
-          value="66.6%"
+          value="Two-thirds"
           variant="panel"
           className="flex min-h-24 flex-col items-center justify-center gap-1 py-4"
           valueClassName="text-2xl font-semibold"

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
-  apiProposalChamberPage,
-  apiProposalChamberVetoPage,
-  apiProposalCitizenVetoPage,
+  useExpandedBallot,
+  type ExpandedBallot,
+} from "../hooks/useExpandedBallot";
+import {
   apiProposalFinishedPage,
   apiProposalFormationPage,
   apiProposals,
@@ -11,9 +12,6 @@ import {
 import { hasFinishedRoute } from "@/lib/proposalListUi";
 import { usePoolRefresh } from "../pool/usePoolRefresh";
 import type {
-  ChamberProposalPageDto,
-  ChamberVetoProposalPageDto,
-  CitizenVetoProposalPageDto,
   FormationProposalPageDto,
   ProposalFinishedPageDto,
   ProposalListItemDto,
@@ -21,9 +19,7 @@ import type {
 } from "@/types/api";
 
 export type ProposalStageDetailPages = {
-  chamberPagesById: Record<string, ChamberProposalPageDto | undefined>;
-  chamberVetoPagesById: Record<string, ChamberVetoProposalPageDto | undefined>;
-  citizenVetoPagesById: Record<string, CitizenVetoProposalPageDto | undefined>;
+  ballot: ExpandedBallot | null;
   finishedPagesById: Record<string, ProposalFinishedPageDto | undefined>;
   formationPagesById: Record<string, FormationProposalPageDto | undefined>;
   poolPagesById: Record<string, PoolProposalPageDto | undefined>;
@@ -37,15 +33,6 @@ export function useProposalStageDetails(
   const [poolPagesById, setPoolPagesById] = useState<
     Record<string, PoolProposalPageDto | undefined>
   >({});
-  const [chamberPagesById, setChamberPagesById] = useState<
-    Record<string, ChamberProposalPageDto | undefined>
-  >({});
-  const [citizenVetoPagesById, setCitizenVetoPagesById] = useState<
-    Record<string, CitizenVetoProposalPageDto | undefined>
-  >({});
-  const [chamberVetoPagesById, setChamberVetoPagesById] = useState<
-    Record<string, ChamberVetoProposalPageDto | undefined>
-  >({});
   const [formationPagesById, setFormationPagesById] = useState<
     Record<string, FormationProposalPageDto | undefined>
   >({});
@@ -53,12 +40,12 @@ export function useProposalStageDetails(
     Record<string, ProposalFinishedPageDto | undefined>
   >({});
 
-  const poolId = proposalData?.find(
-    (item) =>
-      item.id === expanded &&
-      item.stage === "pool" &&
-      !hasFinishedRoute(item.href),
-  )?.id;
+  const proposal = proposalData?.find((item) => item.id === expanded);
+  const ballot = useExpandedBallot(proposal, proposal?.id);
+  const poolId =
+    proposal?.stage === "pool" && !hasFinishedRoute(proposal.href)
+      ? proposal.id
+      : undefined;
   const updatePool = useCallback(
     (page: PoolProposalPageDto) => {
       if (poolId)
@@ -78,8 +65,6 @@ export function useProposalStageDetails(
   });
 
   useEffect(() => {
-    if (!expanded || !proposalData) return;
-    const proposal = proposalData.find((item) => item.id === expanded);
     if (!proposal) return;
 
     if (hasFinishedRoute(proposal.href)) {
@@ -95,39 +80,6 @@ export function useProposalStageDetails(
     }
 
     if (
-      proposal.stage === "vote" &&
-      chamberPagesById[proposal.id] === undefined
-    ) {
-      void apiProposalChamberPage(proposal.id).then((page) => {
-        setChamberPagesById((current) => ({
-          ...current,
-          [proposal.id]: page,
-        }));
-      });
-    }
-    if (
-      proposal.stage === "citizen_veto" &&
-      citizenVetoPagesById[proposal.id] === undefined
-    ) {
-      void apiProposalCitizenVetoPage(proposal.id).then((page) => {
-        setCitizenVetoPagesById((current) => ({
-          ...current,
-          [proposal.id]: page,
-        }));
-      });
-    }
-    if (
-      proposal.stage === "chamber_veto" &&
-      chamberVetoPagesById[proposal.id] === undefined
-    ) {
-      void apiProposalChamberVetoPage(proposal.id).then((page) => {
-        setChamberVetoPagesById((current) => ({
-          ...current,
-          [proposal.id]: page,
-        }));
-      });
-    }
-    if (
       proposal.stage === "build" &&
       formationPagesById[proposal.id] === undefined
     ) {
@@ -138,20 +90,10 @@ export function useProposalStageDetails(
         }));
       });
     }
-  }, [
-    expanded,
-    proposalData,
-    chamberPagesById,
-    citizenVetoPagesById,
-    chamberVetoPagesById,
-    formationPagesById,
-    finishedPagesById,
-  ]);
+  }, [proposal, formationPagesById, finishedPagesById]);
 
   return {
-    chamberPagesById,
-    chamberVetoPagesById,
-    citizenVetoPagesById,
+    ballot,
     finishedPagesById,
     formationPagesById,
     poolPagesById,

@@ -89,7 +89,7 @@ test("getChamberProposalListStats derives quorum, passing, and bar widths", () =
       quorumNeeded: 2,
       votes: { yes: 2, no: 1, abstain: 0 },
     }),
-  ).toEqual({
+  ).toMatchObject({
     activeGovernors: 3,
     yesTotal: 2,
     noTotal: 1,
@@ -99,9 +99,10 @@ test("getChamberProposalListStats derives quorum, passing, and bar widths", () =
     quorumNeeded: 2,
     quorumPercent: 100,
     quorumNeededPercent: 67,
-    yesPercentOfQuorum: 67,
+    yesPercentOfQuorum: 66.7,
     meetsQuorum: true,
     meetsPassing: true,
+    yesNeeded: 2,
     yesWidth: 66.66666666666666,
     noWidth: 33.33333333333333,
     abstainWidth: 0,

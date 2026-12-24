@@ -157,18 +157,7 @@ function ChamberPage(props: VoteRouteProps) {
       <section className="space-y-4">
         <SectionHeader>Voting quorum</SectionHeader>
         <ProposalVoteStatsGrid
-          abstainPercentOfTotal={chamberPage.abstainPercentOfTotal}
-          abstainTotal={chamberPage.abstainTotal}
-          engaged={chamberPage.engaged}
-          noPercentOfTotal={chamberPage.noPercentOfTotal}
-          noTotal={chamberPage.noTotal}
-          passingDetail={
-            chamberPage.referendumVote
-              ? `${Math.ceil(chamberPage.engaged * 0.666)} yes votes needed at current participation`
-              : "Yes within quorum"
-          }
-          passingNeededPercent={chamberPage.passingNeededPercent}
-          quorumDetail={`${chamberPage.quorumNeeded} ${proposal.voterLabel.toLowerCase()}`}
+          stats={chamberPage}
           quorumLabel={
             chamberPage.referendumVote ? (
               "Referendum quorum (%)"
@@ -180,17 +169,8 @@ function ChamberPage(props: VoteRouteProps) {
               />
             )
           }
-          quorumNeededLabel={
-            chamberPage.referendumVote
-              ? chamberPage.referendumQuorumRuleLabel
-              : `${chamberPage.quorumNeededPercent}%`
-          }
-          quorumPercent={chamberPage.quorumPercent}
           timeLabel={proposal.timeContextLabel}
           timeLeft={proposal.timeLeft}
-          yesPercentOfQuorum={chamberPage.yesPercentOfQuorum}
-          yesPercentOfTotal={chamberPage.yesPercentOfTotal}
-          yesTotal={chamberPage.yesTotal}
         />
       </section>
 

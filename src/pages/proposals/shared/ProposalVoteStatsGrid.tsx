@@ -1,44 +1,37 @@
 import type { ReactNode } from "react";
 
 import { StatTile } from "@/components/StatTile";
+import type { getBallotStats } from "@/lib/ballotStats";
 
 type ProposalVoteStatsGridProps = {
-  abstainPercentOfTotal: number;
-  abstainTotal: number;
-  engaged: number;
-  passingDetail: string;
-  passingNeededPercent: number;
-  quorumDetail: string;
+  stats: ReturnType<typeof getBallotStats>;
   quorumLabel: ReactNode;
-  quorumNeededLabel: string;
-  quorumPercent: number;
   timeLabel: string;
   timeLeft: string;
-  yesPercentOfQuorum: number;
-  yesPercentOfTotal: number;
-  yesTotal: number;
-  noPercentOfTotal: number;
-  noTotal: number;
 };
 
 export function ProposalVoteStatsGrid({
-  abstainPercentOfTotal,
-  abstainTotal,
-  engaged,
-  passingDetail,
-  passingNeededPercent,
-  quorumDetail,
+  stats,
   quorumLabel,
-  quorumNeededLabel,
-  quorumPercent,
   timeLabel,
   timeLeft,
-  yesPercentOfQuorum,
-  yesPercentOfTotal,
-  yesTotal,
-  noPercentOfTotal,
-  noTotal,
 }: ProposalVoteStatsGridProps) {
+  const {
+    abstainPercentOfTotal,
+    abstainTotal,
+    engaged,
+    passingDetail,
+    passingLabel,
+    quorumNeeded,
+    quorumNeededPercent,
+    quorumPercent,
+    voterLabel,
+    yesPercentOfQuorum,
+    yesPercentOfTotal,
+    yesTotal,
+    noPercentOfTotal,
+    noTotal,
+  } = stats;
   return (
     <div className="grid gap-3 text-sm text-text sm:grid-cols-2 lg:grid-cols-4">
       <StatTile
@@ -46,10 +39,10 @@ export function ProposalVoteStatsGrid({
         value={
           <>
             <span>
-              {quorumPercent}% / {quorumNeededLabel}
+              {quorumPercent}% / {quorumNeededPercent}%
             </span>
             <span className="text-xs font-semibold text-muted">
-              {engaged} / {quorumDetail}
+              {engaged} / {quorumNeeded} {voterLabel.toLowerCase()}
             </span>
           </>
         }
@@ -87,7 +80,7 @@ export function ProposalVoteStatsGrid({
         value={
           <>
             <span>
-              {yesPercentOfQuorum}% / {passingNeededPercent}%
+              {yesPercentOfQuorum}% / {passingLabel}
             </span>
             <span className="text-xs font-semibold text-muted">
               {passingDetail}

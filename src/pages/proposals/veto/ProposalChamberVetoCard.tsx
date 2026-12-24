@@ -69,9 +69,11 @@ export function ProposalChamberVetoCard({
             {chamber.chamberTitle}
           </h3>
           <p className="text-xs text-muted">
-            {chamber.countsAsVetoing
-              ? "This chamber currently counts as vetoing."
-              : "This chamber has not yet crossed its internal veto threshold."}
+            {chamber.eligibleVoters === 0
+              ? "This chamber has no eligible voters and is excluded from the count."
+              : chamber.countsAsVetoing
+                ? "This chamber currently counts as vetoing."
+                : "This chamber has not yet crossed its internal veto threshold."}
           </p>
         </div>
         <Surface

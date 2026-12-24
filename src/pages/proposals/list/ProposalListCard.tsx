@@ -37,18 +37,8 @@ export function ProposalListCard({
 }: ProposalListCardProps) {
   const poolPage =
     proposal.stage === "pool" ? detailPages.poolPagesById[proposal.id] : null;
-  const chamberPage =
-    proposal.stage === "vote"
-      ? detailPages.chamberPagesById[proposal.id]
-      : null;
-  const citizenVetoPage =
-    proposal.stage === "citizen_veto"
-      ? detailPages.citizenVetoPagesById[proposal.id]
-      : null;
-  const chamberVetoPage =
-    proposal.stage === "chamber_veto"
-      ? detailPages.chamberVetoPagesById[proposal.id]
-      : null;
+  const { chamberPage, citizenVetoPage, chamberVetoPage } =
+    (expanded && detailPages.ballot) || {};
   const formationPage =
     proposal.stage === "build"
       ? detailPages.formationPagesById[proposal.id]
@@ -119,7 +109,6 @@ export function ProposalListCard({
         ) : proposal.stage === "vote" && chamberPage && chamberStats ? (
           <ProposalChamberSnapshot
             formationEligible={chamberPage.formationEligible}
-            passingRule={chamberPage.passingRule}
             timeLeft={chamberPage.timeLeft}
             stats={chamberStats}
           />

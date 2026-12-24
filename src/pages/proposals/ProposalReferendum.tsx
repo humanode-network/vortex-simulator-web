@@ -8,8 +8,7 @@ import {
 import {
   getProposalOrdinaryVoteGate,
   ordinaryVoteAuthorExcluded,
-  proposalFormationSummaryStats,
-  viewerIsProposalAuthor,
+  getProposalChamberPageDerivation,
 } from "@/lib/proposalUi";
 import { useProposalTransitionNotice } from "./hooks/useProposalStageSync";
 import { useAuth } from "@/app/auth/AuthContext";
@@ -56,32 +55,11 @@ function ReferendumPage(props: VoteRouteProps) {
     );
   }
 
-  const yesTotal = proposal.votes.yes;
-  const noTotal = proposal.votes.no;
-  const abstainTotal = proposal.votes.abstain;
-  const totalVotes = yesTotal + noTotal + abstainTotal;
-  const engaged = proposal.engagedVoters ?? proposal.engagedGovernors;
-  const eligibleVoters = Math.max(
-    1,
-    proposal.eligibleVoters ?? proposal.activeGovernors,
-  );
-  const quorumRuleLabel = "33.3% + 1";
-  const quorumPercent = Math.round((engaged / eligibleVoters) * 100);
-  const yesPercentOfTotal =
-    totalVotes > 0 ? Math.round((yesTotal / totalVotes) * 100) : 0;
-  const noPercentOfTotal =
-    totalVotes > 0 ? Math.round((noTotal / totalVotes) * 100) : 0;
-  const abstainPercentOfTotal =
-    totalVotes > 0 ? Math.round((abstainTotal / totalVotes) * 100) : 0;
-  const yesPercentOfQuorum =
-    engaged > 0 ? Math.round((yesTotal / engaged) * 100) : 0;
-  const passingNeededPercent = 66.6;
-  const viewerIsProposer = viewerIsProposalAuthor(
-    auth.address,
-    proposal.proposerId,
-  );
-
-  const formationSummaryStats = proposalFormationSummaryStats(proposal);
+  const stats = getProposalChamberPageDerivation({
+    proposal,
+    viewerAddress: auth.address,
+  });
+  const { formationSummaryStats, viewerIsProposer } = stats;
   const stageLinks = id
     ? {
         vote: `/app/proposals/${id}/referendum`,
@@ -147,22 +125,10 @@ function ReferendumPage(props: VoteRouteProps) {
       <section className="space-y-4">
         <SectionHeader>Referendum quorum</SectionHeader>
         <ProposalVoteStatsGrid
-          abstainPercentOfTotal={abstainPercentOfTotal}
-          abstainTotal={abstainTotal}
-          engaged={engaged}
-          noPercentOfTotal={noPercentOfTotal}
-          noTotal={noTotal}
-          passingDetail={`${Math.ceil(engaged * 0.666)} yes votes needed at current participation`}
-          passingNeededPercent={passingNeededPercent}
-          quorumDetail={`${proposal.quorumNeeded} human nodes`}
+          stats={stats}
           quorumLabel="Participation (%)"
-          quorumNeededLabel={quorumRuleLabel}
-          quorumPercent={quorumPercent}
           timeLabel="Time left"
           timeLeft={proposal.timeLeft}
-          yesPercentOfQuorum={yesPercentOfQuorum}
-          yesPercentOfTotal={yesPercentOfTotal}
-          yesTotal={yesTotal}
         />
       </section>
 

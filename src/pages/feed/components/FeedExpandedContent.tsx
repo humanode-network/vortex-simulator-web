@@ -3,7 +3,10 @@ import { CardActionsRow } from "@/components/CardActionsRow";
 import { DashedStatItem } from "@/components/DashedStatItem";
 import { StageDataTile } from "@/components/StageDataTile";
 import { Surface } from "@/components/Surface";
-import { ProposalPoolSnapshot } from "@/pages/proposals/list/ProposalListVoteSnapshots";
+import {
+  ProposalPoolSnapshot,
+  ProposalChamberSnapshot,
+} from "@/pages/proposals/list/ProposalListVoteSnapshots";
 import { formatDateTime } from "@/lib/dateTime";
 import { hasFinishedRoute, normalizeAppHref } from "@/lib/feedUi";
 import type {
@@ -93,74 +96,10 @@ export const FeedExpandedContent: React.FC<FeedExpandedContentProps> = ({
       ) : item.stage === "pool" && poolPage && poolStats ? (
         <ProposalPoolSnapshot pool={poolPage} stats={poolStats} />
       ) : item.stage === "vote" && chamberPage && chamberStats ? (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-text">Vote snapshot</p>
-
-          <Surface
-            variant="glass"
-            radius="2xl"
-            shadow="tile"
-            className="space-y-3 px-5 py-4"
-          >
-            <div className="h-2 w-full overflow-hidden rounded-full bg-border">
-              <div className="flex h-full w-full">
-                <div
-                  className="h-full bg-accent"
-                  style={{ width: `${chamberStats.yesWidth}%` }}
-                />
-                <div
-                  className="h-full bg-destructive"
-                  style={{ width: `${chamberStats.noWidth}%` }}
-                />
-                <div
-                  className="h-full bg-muted"
-                  style={{ width: `${chamberStats.abstainWidth}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-              <div className="flex flex-wrap items-center gap-4">
-                <span className="inline-flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-accent" />
-                  Yes {chamberStats.yesTotal}
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-destructive" />
-                  No {chamberStats.noTotal}
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-muted" />
-                  Abstain {chamberStats.abstainTotal}
-                </span>
-              </div>
-              <span>
-                Total {chamberStats.totalVotes} · Time left{" "}
-                {chamberPage.timeLeft}
-              </span>
-            </div>
-          </Surface>
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <StageDataTile
-              title="Voting quorum"
-              description={`Governors ${chamberStats.engaged} / ${chamberStats.activeGovernors} (needs ${chamberStats.quorumNeeded})`}
-              value={`${chamberStats.quorumPercent}% / ${chamberStats.quorumNeededPercent}%`}
-              tone={chamberStats.meetsQuorum ? "ok" : "warn"}
-            />
-            <StageDataTile
-              title="Passing"
-              description={chamberPage.passingRule}
-              value={`${chamberStats.yesPercentOfQuorum}% yes`}
-              tone={chamberStats.meetsPassing ? "ok" : "warn"}
-            />
-            <StageDataTile
-              title="Time left"
-              description="Voting window"
-              value={chamberPage.timeLeft}
-            />
-          </div>
-        </div>
+        <ProposalChamberSnapshot
+          stats={chamberStats}
+          timeLeft={chamberPage.timeLeft}
+        />
       ) : item.stage === "citizen_veto" && citizenVetoPage ? (
         <div className="space-y-3">
           <p className="text-sm font-semibold text-text">
