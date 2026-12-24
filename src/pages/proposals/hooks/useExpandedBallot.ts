@@ -4,7 +4,7 @@ import {
   apiProposalChamberVetoPage,
   apiProposalCitizenVetoPage,
 } from "@/lib/apiClient";
-import { hasFinishedRoute } from "@/lib/proposalListUi";
+import { hasFinishedRoute } from "@/lib/proposalRoutes";
 import type {
   ChamberProposalPageDto,
   ChamberVetoProposalPageDto,
@@ -13,9 +13,12 @@ import type {
   ProposalListItemDto,
 } from "@/types/api";
 
-type BallotItem = Pick<FeedItemDto | ProposalListItemDto, "stage" | "href">;
+export type BallotItem = Pick<
+  FeedItemDto | ProposalListItemDto,
+  "stage" | "href"
+>;
 
-export type ExpandedBallot = {
+type ExpandedBallot = {
   chamberPage?: ChamberProposalPageDto;
   citizenVetoPage?: CitizenVetoProposalPageDto;
   chamberVetoPage?: ChamberVetoProposalPageDto;

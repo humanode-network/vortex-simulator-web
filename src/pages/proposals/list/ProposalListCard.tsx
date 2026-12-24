@@ -1,24 +1,11 @@
 import { GlassyRecordCard } from "@/components/GlassyRecordCard";
-import { Surface } from "@/components/Surface";
-import { getFormationProgress } from "@/lib/dtoParsers";
 import {
-  getChamberProposalListStats,
-  getPoolProposalListStats,
   getProposalListKeyStats,
-  getProposalListLoadingMessage,
   getProposalListPrimaryHref,
 } from "@/lib/proposalListUi";
 import type { ProposalListItemDto } from "@/types/api";
 import { ProposalListCardFooter } from "./ProposalListCardFooter";
-import {
-  ProposalChamberSnapshot,
-  ProposalChamberVetoSnapshot,
-  ProposalCitizenVetoSnapshot,
-  ProposalFinishedSnapshot,
-  ProposalFormationSnapshot,
-  ProposalPoolSnapshot,
-} from "./ProposalListStagePanels";
-import { ProposalStageDataGrid } from "./ProposalStageDataGrid";
+import { ProposalCardSnapshot } from "../shared/ProposalCardSnapshot";
 import {
   getProposalCardPages,
   type ProposalStageDetailPages,
@@ -37,36 +24,14 @@ export function ProposalListCard({
   onToggle,
   proposal,
 }: ProposalListCardProps) {
-  const {
-    finishedPage,
-    poolPage,
-    formationPage,
-    chamberPage,
-    citizenVetoPage,
-    chamberVetoPage,
-  } = getProposalCardPages(detailPages, proposal, proposal.id, expanded);
-  const poolStats =
-    proposal.stage === "pool" && poolPage
-      ? getPoolProposalListStats(poolPage)
-      : null;
-  const chamberStats =
-    proposal.stage === "vote" && chamberPage
-      ? getChamberProposalListStats(chamberPage)
-      : null;
-  const formationStats =
-    proposal.stage === "build" && formationPage
-      ? getFormationProgress(formationPage)
-      : null;
-  const keyStats = getProposalListKeyStats({
+  const pages = getProposalCardPages(
+    detailPages,
     proposal,
-    poolPage,
-    chamberPage,
-    citizenVetoPage,
-    chamberVetoPage,
-    finishedPage,
-    formationPage,
-  });
-  const loadingMessage = getProposalListLoadingMessage(proposal);
+    proposal.id,
+    expanded,
+  );
+  const { poolPage } = pages;
+  const keyStats = getProposalListKeyStats({ proposal, ...pages });
   const inPoolGrace =
     proposal.stage === "pool" &&
     (poolPage
@@ -97,61 +62,7 @@ export function ProposalListCard({
       dateText={proposal.date}
     >
       <section className="space-y-5">
-        {finishedPage ? (
-          <ProposalFinishedSnapshot
-            itemKeyPrefix={`${proposal.id}-finished`}
-            stageData={finishedPage.stageData}
-            terminalSummary={finishedPage.terminalSummary}
-          />
-        ) : proposal.stage === "pool" && poolPage && poolStats ? (
-          <ProposalPoolSnapshot pool={poolPage} stats={poolStats} />
-        ) : proposal.stage === "vote" && chamberPage && chamberStats ? (
-          <ProposalChamberSnapshot
-            formationEligible={chamberPage.formationEligible}
-            timeLeft={chamberPage.timeLeft}
-            stats={chamberStats}
-          />
-        ) : proposal.stage === "citizen_veto" && citizenVetoPage ? (
-          <ProposalCitizenVetoSnapshot
-            attemptsRemaining={citizenVetoPage.attemptsRemaining}
-            attemptsUsed={citizenVetoPage.attemptsUsed}
-            itemKeyPrefix={`${proposal.id}-citizen-veto`}
-            stageData={citizenVetoPage.stageData}
-          />
-        ) : proposal.stage === "chamber_veto" && chamberVetoPage ? (
-          <ProposalChamberVetoSnapshot
-            chamberThreshold={chamberVetoPage.chamberThreshold}
-            itemKeyPrefix={`${proposal.id}-chamber-veto`}
-            stageData={chamberVetoPage.stageData}
-            vetoingChambers={chamberVetoPage.vetoingChambers}
-          />
-        ) : proposal.stage === "build" && formationPage && formationStats ? (
-          <ProposalFormationSnapshot
-            itemKeyPrefix={`${proposal.id}-formation`}
-            progress={formationPage.progress}
-            stageData={formationPage.stageData}
-            stats={formationStats}
-            timeLeft={formationPage.timeLeft}
-          />
-        ) : loadingMessage ? (
-          <Surface
-            variant="glass"
-            radius="2xl"
-            shadow="tile"
-            className="px-5 py-4 text-sm text-muted"
-          >
-            {loadingMessage}
-          </Surface>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-sm font-semibold text-text">Stage data</p>
-            <ProposalStageDataGrid
-              items={proposal.stageData}
-              itemKeyPrefix={`${proposal.id}-stage`}
-            />
-          </div>
-        )}
-
+        <ProposalCardSnapshot source="list" item={proposal} pages={pages} />
         <ProposalListCardFooter
           ctaPrimary={proposal.ctaPrimary}
           keyStats={keyStats}

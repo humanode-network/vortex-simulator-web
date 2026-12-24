@@ -112,8 +112,6 @@ export function isEndedProposal(proposal: ProposalListItemDto): boolean {
   );
 }
 
-export { hasFinishedRoute };
-
 function proposalMatchesSearchTerm(
   proposal: ProposalListItemDto,
   term: string,
@@ -228,9 +226,7 @@ export function getPoolProposalListStats(poolPage: PoolStatsInput) {
   };
 }
 
-export { getBallotStats as getChamberProposalListStats } from "@/lib/ballotStats";
-
-export function getProposalListKeyStats({
+function getStageStats({
   proposal,
   poolPage,
   chamberPage,
@@ -239,43 +235,31 @@ export function getProposalListKeyStats({
   finishedPage,
   formationPage,
 }: ProposalListKeyStatsInput): ProposalStatDto[] {
-  const baseKeyStats =
-    proposal.stage === "pool" && poolPage
-      ? proposalFormationSummaryStats(poolPage, {
-          milestoneSuffix: "planned",
-        })
-      : proposal.stage === "vote" && chamberPage
-        ? proposalFormationSummaryStats(chamberPage, {
-            milestoneSuffix: "planned",
-          })
-        : proposal.stage === "citizen_veto" && citizenVetoPage
-          ? citizenVetoPage.stats
-          : proposal.stage === "chamber_veto" && chamberVetoPage
-            ? chamberVetoPage.stats
-            : finishedPage
-              ? finishedPage.stats
-              : proposal.stage === "build" && formationPage
-                ? [
-                    {
-                      label: "Budget ask",
-                      value: formationPage.budget,
-                    },
-                    {
-                      label: "Time left",
-                      value: formationPage.timeLeft,
-                    },
-                    {
-                      label: "Team slots",
-                      value: formationPage.teamSlots,
-                    },
-                    {
-                      label: "Milestones",
-                      value: formationPage.milestones,
-                    },
-                    ...formationPage.stats,
-                  ]
-                : proposal.stats;
-  const deliberationStats = proposal.stats.filter((stat) =>
+  const { stage } = proposal;
+  const planned =
+    stage === "pool" ? poolPage : stage === "vote" ? chamberPage : null;
+  if (planned)
+    return proposalFormationSummaryStats(planned, {
+      milestoneSuffix: "planned",
+    });
+  if (stage === "citizen_veto" && citizenVetoPage) return citizenVetoPage.stats;
+  if (stage === "chamber_veto" && chamberVetoPage) return chamberVetoPage.stats;
+  if (finishedPage) return finishedPage.stats;
+  if (stage !== "build" || !formationPage) return proposal.stats;
+  return [
+    { label: "Budget ask", value: formationPage.budget },
+    { label: "Time left", value: formationPage.timeLeft },
+    { label: "Team slots", value: formationPage.teamSlots },
+    { label: "Milestones", value: formationPage.milestones },
+    ...formationPage.stats,
+  ];
+}
+
+export function getProposalListKeyStats(
+  input: ProposalListKeyStatsInput,
+): ProposalStatDto[] {
+  const baseKeyStats = getStageStats(input);
+  const deliberationStats = input.proposal.stats.filter((stat) =>
     DELIBERATION_STAT_LABELS.has(stat.label),
   );
   return [

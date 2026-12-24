@@ -10,7 +10,6 @@ const input = {
   address: viewer,
   chambers: ["general"],
   limit: 6,
-  isGovernorActive: false,
   governorOpportunities: null,
 };
 
@@ -135,7 +134,64 @@ function accounting(offset: number): GovernorOpportunityAccountingDto {
   };
 }
 
-test("urgent continuation includes later verified opportunities for inactive governors", async () => {
+test("urgent pagination caps the filtered, deduplicated result", async () => {
+  const items = [
+    event(3),
+    event(3),
+    { ...event(2), actionable: false },
+    event(1),
+    event(0),
+  ];
+  await withApi(
+    () => ({ items }),
+    async () => {
+      const page = await loadUrgentFeed({ ...input, limit: 2 });
+      expect(page.items).toEqual([event(3), event(1)]);
+      expect(page.hasMore).toBe(true);
+      expect((await loadUrgentFeed({ ...input, limit: 0 })).items).toEqual([]);
+    },
+  );
+});
+
+for (const active of [true, false]) {
+  test(`urgent ballots use the personal ledger and referendum events with Active status ${active}`, async () => {
+    const referendum = {
+      ...event(3),
+      stage: "vote",
+      href: "/app/proposals/question/referendum",
+    };
+    const ordinary = {
+      ...event(4),
+      stage: "vote",
+      href: "/app/proposals/ordinary/chamber",
+    };
+    await withApi(
+      (url) => {
+        if (url.pathname === "/api/my-governance")
+          return {
+            viewerAddress: viewer,
+            rollup: { isActiveNextEra: active },
+            opportunityAccounting: accounting(0),
+          };
+        return { items: [ordinary, referendum] };
+      },
+      async (requests) => {
+        const info = await loadFeedViewer(viewer, true);
+        const page = await loadUrgentFeed({ ...input, ...info });
+        expect(page.items.map((row) => row.title)).toEqual([
+          "Project 3",
+          "Policy 1",
+          "Policy 0",
+        ]);
+        expect(
+          requests.some((url) => url.pathname.startsWith("/api/humans/")),
+        ).toBe(false);
+      },
+    );
+  });
+}
+
+test("urgent continuation includes later verified opportunities", async () => {
   await withApi(
     (url) =>
       url.pathname === "/api/my-governance"

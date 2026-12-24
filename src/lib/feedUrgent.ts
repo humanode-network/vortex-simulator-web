@@ -1,9 +1,4 @@
-import {
-  apiFeed,
-  apiHuman,
-  apiMyGovernance,
-  type FeedQueryInput,
-} from "./apiClient";
+import { apiFeed, apiMyGovernance, type FeedQueryInput } from "./apiClient";
 import { addressesReferToSameIdentity } from "./addressIdentity";
 import {
   buildUrgentFeedRequests,
@@ -117,17 +112,14 @@ export async function loadFeedViewer(
   address: string,
   includeOpportunities: boolean,
 ) {
-  const [governance, profile] = await Promise.all([
-    apiMyGovernance(
-      includeOpportunities
-        ? {
-            opportunityState: "available",
-            opportunityLimit: MAX_OPPORTUNITY_PAGE_SIZE,
-          }
-        : undefined,
-    ),
-    apiHuman(address),
-  ]);
+  const governance = await apiMyGovernance(
+    includeOpportunities
+      ? {
+          opportunityState: "available",
+          opportunityLimit: MAX_OPPORTUNITY_PAGE_SIZE,
+        }
+      : undefined,
+  );
   const accounting = viewerAccounting(governance, address);
   return {
     chambers: [
@@ -136,7 +128,6 @@ export async function loadFeedViewer(
         ...(governance.myChamberIds ?? []).map((id) => id.toLowerCase()),
       ]),
     ],
-    isGovernorActive: Boolean(profile.governorActive),
     governorOpportunities: includeOpportunities ? accounting : null,
   };
 }
@@ -145,12 +136,14 @@ export async function loadUrgentFeed(input: {
   address?: string;
   chambers: string[];
   limit: number;
-  isGovernorActive: boolean;
   governorOpportunities: GovernorOpportunityAccountingDto | null;
   continuation?: UrgentFeedContinuation;
   fillOpportunityPages?: boolean;
 }) {
   let continuation = input.continuation;
+  let available = continuation
+    ? urgentItems(continuation, input.address)
+    : null;
   if (!continuation) {
     const requests = buildUrgentFeedRequests({
       address: input.address,
@@ -171,39 +164,37 @@ export async function loadUrgentFeed(input: {
       accounting: input.governorOpportunities,
       opportunityOffset: nextOpportunityOffset(input.governorOpportunities),
     };
-  } else {
-    const buffered = urgentItems(continuation, input);
-    if (buffered.length < input.limit) {
-      const previous = continuation;
-      const [streams, opportunities] = await Promise.all([
-        Promise.all(
-          previous.streams.map(async (stream) => {
-            if (!stream.cursor) return { stream, items: [] as FeedItemDto[] };
-            const page = await apiFeed({
-              ...stream.request,
-              cursor: stream.cursor,
-            });
-            if (page.nextCursor === stream.cursor)
-              throw new Error(
-                "The urgent feed could not advance. Please try again.",
-              );
-            return {
-              stream: { ...stream, cursor: page.nextCursor ?? null },
-              items: page.items,
-            };
-          }),
-        ),
-        nextGovernorPage(previous, input.address),
-      ]);
-      continuation = {
-        events: [...previous.events, ...streams.flatMap((page) => page.items)],
-        streams: streams.map((page) => page.stream),
-        accounting: opportunities.accounting,
-        opportunityOffset: opportunities.opportunityOffset,
-      };
-    }
+  } else if (available && available.length < input.limit) {
+    const previous = continuation;
+    const [streams, opportunities] = await Promise.all([
+      Promise.all(
+        previous.streams.map(async (stream) => {
+          if (!stream.cursor) return { stream, items: [] as FeedItemDto[] };
+          const page = await apiFeed({
+            ...stream.request,
+            cursor: stream.cursor,
+          });
+          if (page.nextCursor === stream.cursor)
+            throw new Error(
+              "The urgent feed could not advance. Please try again.",
+            );
+          return {
+            stream: { ...stream, cursor: page.nextCursor ?? null },
+            items: page.items,
+          };
+        }),
+      ),
+      nextGovernorPage(previous, input.address),
+    ]);
+    continuation = {
+      events: [...previous.events, ...streams.flatMap((page) => page.items)],
+      streams: streams.map((page) => page.stream),
+      accounting: opportunities.accounting,
+      opportunityOffset: opportunities.opportunityOffset,
+    };
+    available = null;
   }
-  let available = urgentItems(continuation, input);
+  available ??= urgentItems(continuation, input.address);
   // A page of "available" ballots can be entirely optional. The badge has
   // no Load more control, so fill its count from later opportunity pages
   // without repeatedly downloading unrelated event streams.
@@ -225,7 +216,7 @@ export async function loadUrgentFeed(input: {
       restarted = true;
     }
     continuation = { ...continuation, ...next };
-    available = urgentItems(continuation, input);
+    available = urgentItems(continuation, input.address);
   }
   const hasMore =
     available.length > input.limit ||
@@ -240,7 +231,7 @@ export async function loadUrgentFeed(input: {
 
 function urgentItems(
   continuation: UrgentFeedContinuation,
-  input: { isGovernorActive: boolean; address?: string },
+  viewerAddress?: string,
 ) {
   const { accounting } = continuation;
   return toGovernorAwareUrgentItems({
@@ -250,8 +241,6 @@ function urgentItems(
           governorOpportunityToFeedItem(item, accounting),
         )
       : [],
-    isGovernorActive: input.isGovernorActive,
-    viewerAddress: input.address,
-    limit: Infinity,
+    viewerAddress,
   });
 }

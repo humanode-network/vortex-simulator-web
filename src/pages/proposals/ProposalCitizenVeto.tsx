@@ -1,5 +1,6 @@
 import {
   apiCitizenVetoVote,
+  type CitizenVetoVoteChoice,
   apiProposalCitizenVetoPage,
 } from "@/lib/apiClient";
 import { viewerIsProposalAuthor } from "@/lib/proposalUi";
@@ -24,7 +25,7 @@ function CitizenVetoPage({
     auth.address,
     proposal.proposerId,
   );
-  const handleVote = async (choice: "veto" | "keep") => {
+  const handleVote = async (choice: CitizenVetoVoteChoice) => {
     if (!vetoWindowOpen || viewerIsProposer || !proposal.viewer.eligible)
       return;
     await submitVote("veto", (identity) =>

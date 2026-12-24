@@ -5,19 +5,14 @@ import {
   apiProposalFormationPage,
 } from "@/lib/apiClient";
 import { hasFinishedRoute } from "@/lib/proposalRoutes";
-import type {
-  FeedItemDto,
-  ProposalListItemDto,
-  PoolProposalPageDto,
-} from "@/types/api";
+import type { PoolProposalPageDto } from "@/types/api";
 import { usePoolRefresh } from "../pool/usePoolRefresh";
-import { useExpandedBallot } from "./useExpandedBallot";
+import { useExpandedBallot, type BallotItem } from "./useExpandedBallot";
 
-type Card = Pick<FeedItemDto | ProposalListItemDto, "href" | "stage">;
 type Pages<T> = Record<string, T | undefined>;
 
 function useCachedPages<T>(
-  item: Card | undefined,
+  item: BallotItem | undefined,
   id: string | undefined,
   load: (id: string) => Promise<T>,
 ) {
@@ -37,7 +32,7 @@ function useCachedPages<T>(
 // Feed and List cache project and outcome pages by proposal. A ballot can
 // change under the same ID, so read it again whenever its card is replaced.
 export function useExpandedProposalPages(
-  item: Card | undefined,
+  item: BallotItem | undefined,
   id: string | undefined,
   syncPoolStage?: () => Promise<boolean>,
 ) {
@@ -76,7 +71,7 @@ export type ProposalStageDetailPages = ReturnType<
 
 export function getProposalCardPages(
   pages: ProposalStageDetailPages,
-  item: Card,
+  item: BallotItem,
   id: string,
   expanded: boolean,
 ) {
@@ -89,3 +84,5 @@ export function getProposalCardPages(
     formationPage: item.stage === "build" ? pages.formationPagesById[id] : null,
   };
 }
+
+export type ProposalCardPages = ReturnType<typeof getProposalCardPages>;

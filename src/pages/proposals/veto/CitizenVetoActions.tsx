@@ -1,4 +1,5 @@
 import { VoteButton } from "@/components/VoteButton";
+import { CITIZEN_VETO_ELIGIBILITY, RECORDED_VETO_CLASS } from "./VetoButtons";
 import type { ChamberProposalPageDto } from "@/types/api";
 
 type CitizenVetoActionsProps = {
@@ -42,11 +43,7 @@ export const CitizenVetoActions: React.FC<CitizenVetoActionsProps> = ({
                 ? "Citizen keep recorded"
                 : "Citizen veto"
         }
-        className={
-          vetoRecorded
-            ? "bg-[var(--destructive)] text-[var(--destructive-foreground)] hover:bg-[var(--destructive)] hover:text-[var(--destructive-foreground)]"
-            : undefined
-        }
+        className={vetoRecorded ? RECORDED_VETO_CLASS : undefined}
         disabled={disabled}
         title={
           viewerIsProposer
@@ -60,7 +57,7 @@ export const CitizenVetoActions: React.FC<CitizenVetoActionsProps> = ({
                   : !citizenVeto.available
                     ? "Citizen veto is exhausted for this decision."
                     : !citizenVeto.viewer.eligible
-                      ? "Only Citizens captured when this veto window opened can vote here."
+                      ? CITIZEN_VETO_ELIGIBILITY
                       : undefined
         }
         onClick={onVote}

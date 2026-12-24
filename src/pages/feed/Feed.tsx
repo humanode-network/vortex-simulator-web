@@ -36,7 +36,6 @@ const Feed: React.FC = () => {
     eventRevision,
     governorOpportunities,
     refreshUrgent,
-    viewerGovernorActive,
   } = useFeedChamberFilters({
     address: auth.address,
     feedScope,
@@ -66,7 +65,6 @@ const Feed: React.FC = () => {
     governorOpportunities,
     onLoadError: setLoadError,
     pageSize,
-    viewerGovernorActive,
   });
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [inviteActionKey, setInviteActionKey] = useState<string | null>(null);

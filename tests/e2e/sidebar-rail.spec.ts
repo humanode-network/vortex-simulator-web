@@ -95,9 +95,9 @@ test("identity polling keeps verified values and does not overlap requests", asy
   });
   await page.route(`**/api/humans/${accountAddress}`, async (route) => {
     requests++;
-    if (requests === 3) await pending;
+    if (requests === 2) await pending;
     await route.fulfill({
-      json: { ...activeIdentity, governorActive: requests > 2 },
+      json: { ...activeIdentity, governorActive: requests > 1 },
     });
   });
   await page.clock.install();
@@ -106,11 +106,12 @@ test("identity polling keeps verified values and does not overlap requests", asy
   await expect
     .poll(() => identityValues(page))
     .toEqual(["Active", "Active", "Not active"]);
-  await expect.poll(() => requests).toBe(2);
+  // The Urgent badge reads only the ledger. Only the identity poll fetches a profile.
+  await expect.poll(() => requests).toBe(1);
   await page.clock.fastForward(60_000);
-  await expect.poll(() => requests).toBe(3);
+  await expect.poll(() => requests).toBe(2);
   await page.clock.fastForward(120_000);
-  expect(requests).toBe(3);
+  expect(requests).toBe(2);
   await expect
     .poll(() => identityValues(page))
     .toEqual(["Active", "Active", "Not active"]);
@@ -119,7 +120,7 @@ test("identity polling keeps verified values and does not overlap requests", asy
     .poll(() => identityValues(page))
     .toEqual(["Active", "Active", "Active"]);
   await page.clock.fastForward(60_000);
-  await expect.poll(() => requests).toBe(4);
+  await expect.poll(() => requests).toBe(3);
   releaseViewer();
 });
 
@@ -199,15 +200,14 @@ test("every destination remains reachable from the redesigned rail", async ({
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/feed");
-  const destinations = await page
-    .locator(".sidebar__nav a")
-    .evaluateAll((links) =>
-      links.map((link) => ({
-        label: link.getAttribute("aria-label")!,
-        path: link.getAttribute("href")!,
-      })),
-    );
-  expect(destinations).toHaveLength(15);
+  const links = page.locator(".sidebar__nav a");
+  await expect(links).toHaveCount(15);
+  const destinations = await links.evaluateAll((items) =>
+    items.map((link) => ({
+      label: link.getAttribute("aria-label")!,
+      path: link.getAttribute("href")!,
+    })),
+  );
   for (const destination of destinations) {
     await page.goto("/app/feed");
     await page

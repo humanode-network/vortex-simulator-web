@@ -1,13 +1,13 @@
 import { StatTile } from "@/components/StatTile";
 import { Surface } from "@/components/Surface";
-import { VoteButton } from "@/components/VoteButton";
+import { VetoButtons } from "./VetoButtons";
 import { formatDateTime } from "@/lib/dateTime";
-import { getVetoActionGate } from "@/lib/proposalVetoUi";
+import type { ChamberVetoVoteChoice } from "@/lib/apiClient";
 import type { ChamberVetoProposalPageDto } from "@/types/api";
 
 type ChamberVetoCardProps = {
   chamber: ChamberVetoProposalPageDto["chambers"][number];
-  onVote: (chamberId: string, choice: "veto" | "keep" | "abstain") => void;
+  onVote: (chamberId: string, choice: ChamberVetoVoteChoice) => void;
   submitting: boolean;
   vetoWindowOpen: boolean;
   viewerIsProposer: boolean;
@@ -22,39 +22,6 @@ export function ProposalChamberVetoCard({
 }: ChamberVetoCardProps) {
   const totalVotes =
     chamber.votes.veto + chamber.votes.keep + chamber.votes.abstain;
-  const currentVote = chamber.viewer.currentVote;
-  const vetoRecorded = currentVote === "veto";
-  const keepRecorded = currentVote === "keep";
-  const abstainRecorded = currentVote === "abstain";
-  const ineligibleReason = "You are not eligible to vote in this chamber veto.";
-  const vetoActionGate = getVetoActionGate({
-    alreadyRecorded: vetoRecorded,
-    alreadyRecordedReason: "Your chamber veto is already recorded here.",
-    ineligibleReason,
-    submitting,
-    viewerEligible: chamber.viewer.eligible,
-    viewerIsProposer,
-    windowOpen: vetoWindowOpen,
-  });
-  const keepActionGate = getVetoActionGate({
-    alreadyRecorded: keepRecorded,
-    alreadyRecordedReason: "Your chamber keep vote is already recorded here.",
-    ineligibleReason,
-    submitting,
-    viewerEligible: chamber.viewer.eligible,
-    viewerIsProposer,
-    windowOpen: vetoWindowOpen,
-  });
-  const abstainActionGate = getVetoActionGate({
-    alreadyRecorded: abstainRecorded,
-    alreadyRecordedReason:
-      "Your chamber abstain vote is already recorded here.",
-    ineligibleReason,
-    submitting,
-    viewerEligible: chamber.viewer.eligible,
-    viewerIsProposer,
-    windowOpen: vetoWindowOpen,
-  });
 
   return (
     <Surface
@@ -132,44 +99,14 @@ export function ProposalChamberVetoCard({
             : "You are not eligible in this chamber's snapped electorate."}
       </p>
 
-      <div className="flex flex-wrap gap-2">
-        <VoteButton
-          tone="destructive"
-          label={vetoRecorded ? "Veto cast" : "Veto"}
-          className={
-            vetoRecorded
-              ? "bg-[var(--destructive)] text-[var(--destructive-foreground)] hover:bg-[var(--destructive)] hover:text-[var(--destructive-foreground)]"
-              : undefined
-          }
-          disabled={vetoActionGate.disabled}
-          title={vetoActionGate.title}
-          onClick={() => onVote(chamber.chamberId, "veto")}
-        />
-        <VoteButton
-          tone="accent"
-          label={keepRecorded ? "Keep cast" : "Keep"}
-          className={
-            keepRecorded
-              ? "bg-[var(--accent)] text-[var(--accent-foreground)] hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)]"
-              : undefined
-          }
-          disabled={keepActionGate.disabled}
-          title={keepActionGate.title}
-          onClick={() => onVote(chamber.chamberId, "keep")}
-        />
-        <VoteButton
-          tone="neutral"
-          label={abstainRecorded ? "Abstaining" : "Abstain"}
-          className={
-            abstainRecorded
-              ? "bg-[var(--panel-alt)] text-[var(--text)] ring-1 ring-[var(--border-strong)] hover:bg-[var(--panel-alt)]"
-              : undefined
-          }
-          disabled={abstainActionGate.disabled}
-          title={abstainActionGate.title}
-          onClick={() => onVote(chamber.chamberId, "abstain")}
-        />
-      </div>
+      <VetoButtons
+        scope="chamber"
+        viewer={chamber.viewer}
+        onVote={(choice) => onVote(chamber.chamberId, choice)}
+        submitting={submitting}
+        vetoWindowOpen={vetoWindowOpen}
+        viewerIsProposer={viewerIsProposer}
+      />
 
       <p className="text-xs text-muted">
         {totalVotes} weighted votes cast so far in this chamber.

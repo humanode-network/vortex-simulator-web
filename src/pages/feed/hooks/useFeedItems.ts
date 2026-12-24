@@ -31,7 +31,6 @@ type UseFeedItemsInput = {
   governorOpportunities: GovernorOpportunityAccountingDto | null;
   onLoadError: (message: string | null) => void;
   pageSize: number;
-  viewerGovernorActive: boolean;
 };
 
 export function useFeedItems({
@@ -43,7 +42,6 @@ export function useFeedItems({
   governorOpportunities,
   onLoadError,
   pageSize,
-  viewerGovernorActive,
 }: UseFeedItemsInput) {
   const [feedItems, setFeedItems] = useState<FeedItemDto[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -62,16 +60,9 @@ export function useFeedItems({
         chambers: chamberFilters ?? [],
         limit,
         continuation,
-        isGovernorActive: viewerGovernorActive,
         governorOpportunities,
       }),
-    [
-      address,
-      chamberFilters,
-      pageSize,
-      viewerGovernorActive,
-      governorOpportunities,
-    ],
+    [address, chamberFilters, pageSize, governorOpportunities],
   );
 
   const refreshEvents = useEffectEvent(async () => {

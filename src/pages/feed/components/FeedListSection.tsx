@@ -3,11 +3,6 @@ import type { RefObject } from "react";
 import { GlassyRecordCard } from "@/components/GlassyRecordCard";
 import { formatDateTime } from "@/lib/dateTime";
 import { feedItemKey, proposalIdFromHref } from "@/lib/feedUi";
-import {
-  getFeedChamberStats,
-  getFeedFormationStats,
-  getFeedPoolStats,
-} from "@/lib/feedStageStats";
 import type { FeedItemDto } from "@/types/api";
 import {
   getProposalCardPages,
@@ -47,33 +42,12 @@ export function FeedListSection({
         const itemKey = feedItemKey(item);
         const proposalId = proposalIdFromHref(item.href) ?? item.id;
         const expanded = expandedKey === itemKey;
-        const {
-          finishedPage,
-          poolPage,
-          formationPage,
-          chamberPage,
-          citizenVetoPage,
-          chamberVetoPage,
-        } = getProposalCardPages(detailPages, item, proposalId, expanded);
-
-        const poolStats =
-          item.stage === "pool" && poolPage ? getFeedPoolStats(poolPage) : null;
-
-        const chamberStats =
-          item.stage === "vote" && chamberPage
-            ? getFeedChamberStats(chamberPage)
-            : null;
-
-        const formationStats =
-          item.stage === "build" && formationPage
-            ? getFeedFormationStats(formationPage)
-            : null;
-        const keyStats =
-          finishedPage?.stats ??
-          citizenVetoPage?.stats ??
-          chamberVetoPage?.stats ??
-          item.stats ??
-          [];
+        const pages = getProposalCardPages(
+          detailPages,
+          item,
+          proposalId,
+          expanded,
+        );
         const rail =
           expanded || item.actionable
             ? "action"
@@ -99,20 +73,11 @@ export function FeedListSection({
             dateText={formatDateTime(item.timestamp)}
           >
             <FeedExpandedContent
-              chamberPage={chamberPage}
-              chamberStats={chamberStats}
-              chamberVetoPage={chamberVetoPage}
-              citizenVetoPage={citizenVetoPage}
-              finishedPage={finishedPage}
-              formationPage={formationPage}
-              formationStats={formationStats}
+              pages={pages}
               inviteActionBusy={inviteActionKey === itemKey}
               item={item}
-              keyStats={keyStats}
               onInviteAccept={() => onInviteAccept(item)}
               onInviteDecline={() => onInviteDecline(item)}
-              poolPage={poolPage}
-              poolStats={poolStats}
             />
           </GlassyRecordCard>
         );

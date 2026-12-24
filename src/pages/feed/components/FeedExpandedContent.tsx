@@ -3,297 +3,104 @@ import { CardActionsRow } from "@/components/CardActionsRow";
 import { DashedStatItem } from "@/components/DashedStatItem";
 import { StageDataTile } from "@/components/StageDataTile";
 import { Surface } from "@/components/Surface";
-import {
-  ProposalPoolSnapshot,
-  ProposalChamberSnapshot,
-} from "@/pages/proposals/list/ProposalListVoteSnapshots";
+import { ProposalCardSnapshot } from "@/pages/proposals/shared/ProposalCardSnapshot";
+import type { ProposalCardPages } from "@/pages/proposals/hooks/useExpandedProposalPages";
 import { formatDateTime } from "@/lib/dateTime";
-import { hasFinishedRoute, normalizeAppHref } from "@/lib/feedUi";
-import type {
-  ChamberProposalPageDto,
-  ChamberVetoProposalPageDto,
-  CitizenVetoProposalPageDto,
-  FeedItemDto,
-  FeedStatDto,
-  FormationProposalPageDto,
-  PoolProposalPageDto,
-  ProposalFinishedPageDto,
-} from "@/types/api";
-import type {
-  getFeedChamberStats,
-  getFeedFormationStats,
-  getFeedPoolStats,
-} from "@/lib/feedStageStats";
+import { normalizeAppHref } from "@/lib/feedUi";
+import type { FeedItemDto } from "@/types/api";
 
 type FeedExpandedContentProps = {
-  chamberPage: ChamberProposalPageDto | null | undefined;
-  chamberStats: ReturnType<typeof getFeedChamberStats> | null;
-  chamberVetoPage: ChamberVetoProposalPageDto | null | undefined;
-  citizenVetoPage: CitizenVetoProposalPageDto | null | undefined;
-  finishedPage: ProposalFinishedPageDto | null;
-  formationPage: FormationProposalPageDto | null | undefined;
-  formationStats: ReturnType<typeof getFeedFormationStats> | null;
+  pages: ProposalCardPages;
   inviteActionBusy: boolean;
   item: FeedItemDto;
-  keyStats: FeedStatDto[];
   onInviteAccept: () => void;
   onInviteDecline: () => void;
-  poolPage: PoolProposalPageDto | null | undefined;
-  poolStats: ReturnType<typeof getFeedPoolStats> | null;
 };
 
 export const FeedExpandedContent: React.FC<FeedExpandedContentProps> = ({
-  chamberPage,
-  chamberStats,
-  chamberVetoPage,
-  citizenVetoPage,
-  finishedPage,
-  formationPage,
-  formationStats,
+  pages,
   inviteActionBusy,
   item,
-  keyStats,
   onInviteAccept,
   onInviteDecline,
-  poolPage,
-  poolStats,
 }) => {
+  const keyStats =
+    pages.finishedPage?.stats ??
+    pages.citizenVetoPage?.stats ??
+    pages.chamberVetoPage?.stats ??
+    item.stats ??
+    [];
   return (
     <section className="space-y-5">
-      {finishedPage ? (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-text">Outcome status</p>
+      <ProposalCardSnapshot source="feed" item={item} pages={pages}>
+        {item.stage === "courts" ? (
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-text">Courts status</p>
 
-          <Surface
-            variant="glass"
-            radius="2xl"
-            shadow="tile"
-            className="px-5 py-4 text-sm text-muted"
-          >
-            {finishedPage.terminalSummary}
-          </Surface>
+            <Surface
+              variant="glass"
+              radius="2xl"
+              shadow="tile"
+              className="space-y-2 px-5 py-4"
+            >
+              <p className="text-sm text-text">
+                Courts are still quarantined for release hardening.
+              </p>
+              <p className="text-xs text-muted">
+                Court items remain visible in history, but detailed courtroom
+                views are intentionally blocked until the courts module is ready
+                to ship as a live surface.
+              </p>
+            </Surface>
+          </div>
+        ) : item.stage === "thread" ? (
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-text">Thread snapshot</p>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {finishedPage.stageData.map((entry, idx) => (
-              <StageDataTile
-                key={`${item.id}-finished-${idx}`}
-                title={entry.title}
-                description={entry.description}
-                value={entry.value}
-              />
-            ))}
-          </div>
-        </div>
-      ) : hasFinishedRoute(item.href) ? (
-        <Surface
-          variant="glass"
-          radius="2xl"
-          shadow="tile"
-          className="px-5 py-4 text-sm text-muted"
-        >
-          Loading outcome details...
-        </Surface>
-      ) : item.stage === "pool" && poolPage && poolStats ? (
-        <ProposalPoolSnapshot pool={poolPage} stats={poolStats} />
-      ) : item.stage === "vote" && chamberPage && chamberStats ? (
-        <ProposalChamberSnapshot
-          stats={chamberStats}
-          timeLeft={chamberPage.timeLeft}
-        />
-      ) : item.stage === "citizen_veto" && citizenVetoPage ? (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-text">
-            Citizen veto snapshot
-          </p>
-          <Surface
-            variant="glass"
-            radius="2xl"
-            shadow="tile"
-            className="space-y-2 px-5 py-4"
-          >
-            <p className="text-sm text-text">
-              Eligible Citizens: {citizenVetoPage.eligibleCitizens}
-            </p>
-            <p className="text-xs text-muted">
-              Attempts used: {citizenVetoPage.attemptsUsed} · Remaining:{" "}
-              {citizenVetoPage.attemptsRemaining}
-            </p>
-          </Surface>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {citizenVetoPage.stageData.map((entry, idx) => (
-              <StageDataTile
-                key={`${item.id}-citizen-veto-${idx}`}
-                title={entry.title}
-                description={entry.description}
-                value={entry.value}
-                tone={entry.tone}
-              />
-            ))}
-          </div>
-        </div>
-      ) : item.stage === "chamber_veto" && chamberVetoPage ? (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-text">
-            Chamber veto snapshot
-          </p>
-          <Surface
-            variant="glass"
-            radius="2xl"
-            shadow="tile"
-            className="space-y-2 px-5 py-4"
-          >
-            <p className="text-sm text-text">
-              Vetoing chambers: {chamberVetoPage.vetoingChambers} /{" "}
-              {chamberVetoPage.chamberThreshold}
-            </p>
-            <p className="text-xs text-muted">
-              Active chambers: {chamberVetoPage.activeChambers}
-            </p>
-          </Surface>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {chamberVetoPage.stageData.map((entry, idx) => (
-              <StageDataTile
-                key={`${item.id}-chamber-veto-${idx}`}
-                title={entry.title}
-                description={entry.description}
-                value={entry.value}
-                tone={entry.tone}
-              />
-            ))}
-          </div>
-        </div>
-      ) : item.stage === "build" && formationPage && formationStats ? (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-text">Execution snapshot</p>
+            <Surface
+              variant="glass"
+              radius="2xl"
+              shadow="tile"
+              className="space-y-2 px-5 py-4"
+            >
+              <p className="text-xs font-semibold text-muted">Context</p>
+              <p className="text-sm font-semibold text-text">
+                {item.meta.replace(/\s*·\s*Thread\s*$/i, "")}
+              </p>
+              <p className="mt-1 text-sm text-muted">{item.summary}</p>
+            </Surface>
 
-          <Surface
-            variant="glass"
-            radius="2xl"
-            shadow="tile"
-            className="space-y-3 px-5 py-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="font-semibold text-text">Progress</span>
-              <span className="font-semibold text-text">
-                {formationPage.progress}
-              </span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-border">
-              <div
-                className="h-full bg-accent"
-                style={{
-                  width: `${Math.min(
-                    Math.max(formationStats.progressValue, 0),
-                    100,
-                  )}%`,
-                }}
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <StageDataTile
+                title="Type"
+                description="Where it lives"
+                value={
+                  item.href?.includes("/app/chambers/")
+                    ? "Chamber thread"
+                    : item.href?.includes("/app/factions/")
+                      ? "Faction thread"
+                      : "Thread"
+                }
+              />
+              <StageDataTile
+                title="Activity"
+                description="Latest"
+                value={
+                  typeof item.summary === "string" &&
+                  item.summary.toLowerCase().includes("new replies")
+                    ? "New replies"
+                    : "Update"
+                }
+              />
+              <StageDataTile
+                title="Updated"
+                description="Feed timestamp"
+                value={formatDateTime(item.timestamp)}
               />
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-              <span>
-                Milestones {formationStats.milestones.a} /{" "}
-                {formationStats.milestones.b}
-              </span>
-              <span>
-                Team {formationStats.team.a} / {formationStats.team.b}
-              </span>
-              <span>Time left {formationPage.timeLeft}</span>
-            </div>
-          </Surface>
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {formationPage.stageData.slice(0, 3).map((entry, idx) => (
-              <StageDataTile
-                key={`${item.id}-formation-${idx}`}
-                title={entry.title}
-                description={entry.description}
-                value={entry.value}
-              />
-            ))}
           </div>
-        </div>
-      ) : item.stage === "courts" ? (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-text">Courts status</p>
-
-          <Surface
-            variant="glass"
-            radius="2xl"
-            shadow="tile"
-            className="space-y-2 px-5 py-4"
-          >
-            <p className="text-sm text-text">
-              Courts are still quarantined for release hardening.
-            </p>
-            <p className="text-xs text-muted">
-              Court items remain visible in history, but detailed courtroom
-              views are intentionally blocked until the courts module is ready
-              to ship as a live surface.
-            </p>
-          </Surface>
-        </div>
-      ) : item.stage === "thread" ? (
-        <div className="space-y-3">
-          <p className="text-sm font-semibold text-text">Thread snapshot</p>
-
-          <Surface
-            variant="glass"
-            radius="2xl"
-            shadow="tile"
-            className="space-y-2 px-5 py-4"
-          >
-            <p className="text-xs font-semibold text-muted">Context</p>
-            <p className="text-sm font-semibold text-text">
-              {item.meta.replace(/\s*·\s*Thread\s*$/i, "")}
-            </p>
-            <p className="mt-1 text-sm text-muted">{item.summary}</p>
-          </Surface>
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <StageDataTile
-              title="Type"
-              description="Where it lives"
-              value={
-                item.href?.includes("/app/chambers/")
-                  ? "Chamber thread"
-                  : item.href?.includes("/app/factions/")
-                    ? "Faction thread"
-                    : "Thread"
-              }
-            />
-            <StageDataTile
-              title="Activity"
-              description="Latest"
-              value={
-                typeof item.summary === "string" &&
-                item.summary.toLowerCase().includes("new replies")
-                  ? "New replies"
-                  : "Update"
-              }
-            />
-            <StageDataTile
-              title="Updated"
-              description="Feed timestamp"
-              value={formatDateTime(item.timestamp)}
-            />
-          </div>
-        </div>
-      ) : item.stageData ? (
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-text">Stage data</p>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {item.stageData.map((entry) => (
-              <StageDataTile
-                key={entry.title}
-                title={entry.title}
-                description={entry.description}
-                value={entry.value}
-                tone={entry.tone}
-              />
-            ))}
-          </div>
-        </div>
-      ) : null}
+        ) : null}
+      </ProposalCardSnapshot>
 
       {keyStats.length > 0 &&
       item.stage !== "courts" &&

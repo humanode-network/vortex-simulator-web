@@ -6,10 +6,19 @@ import {
   PoolVotingWindow,
   usePoolGraceSecondsLeft,
 } from "../pool/PoolVotingWindow";
-import type {
-  ProposalChamberSnapshotProps,
-  ProposalPoolSnapshotProps,
-} from "./ProposalListStagePanelTypes";
+import type { PoolProposalPageDto } from "@/types/api";
+import type { getBallotStats, getPoolStats } from "@/lib/ballotStats";
+
+type ProposalPoolSnapshotProps = {
+  pool: PoolProposalPageDto;
+  stats: ReturnType<typeof getPoolStats>;
+};
+
+type ProposalChamberSnapshotProps = {
+  formationEligible?: boolean;
+  timeLeft: string;
+  stats: ReturnType<typeof getBallotStats>;
+};
 
 export function ProposalPoolSnapshot({
   pool,

@@ -3,16 +3,16 @@ import { test, expect } from "@rstest/core";
 import {
   DEFAULT_PROPOSAL_LIST_FILTERS,
   filterProposalList,
-  getChamberProposalListStats,
   getPoolProposalListStats,
   getProposalChamberFilterOptions,
   getProposalListFilterConfig,
   getProposalListKeyStats,
   getProposalListLoadingMessage,
   getProposalListPrimaryHref,
-  hasFinishedRoute,
   isEndedProposal,
 } from "../../src/lib/proposalListUi";
+import { getBallotStats } from "../../src/lib/ballotStats";
+import { hasFinishedRoute } from "../../src/lib/proposalRoutes";
 import type { ProposalListItemDto } from "../../src/types/api";
 
 function proposalFixture(
@@ -82,9 +82,9 @@ test("getPoolProposalListStats derives attention and upvote floor metrics", () =
   });
 });
 
-test("getChamberProposalListStats derives quorum, passing, and bar widths", () => {
+test("getBallotStats derives quorum, passing, and bar widths", () => {
   expect(
-    getChamberProposalListStats({
+    getBallotStats({
       activeGovernors: 3,
       quorumNeeded: 2,
       votes: { yes: 2, no: 1, abstain: 0 },

@@ -1,5 +1,6 @@
 import {
   apiChamberVetoVote,
+  type ChamberVetoVoteChoice,
   apiProposalChamberVetoPage,
 } from "@/lib/apiClient";
 import { viewerIsProposalAuthor } from "@/lib/proposalUi";
@@ -28,7 +29,7 @@ function ChamberVetoPage({
   );
   const handleVote = async (
     chamberId: string,
-    choice: "veto" | "keep" | "abstain",
+    choice: ChamberVetoVoteChoice,
   ) => {
     if (!vetoWindowOpen || viewerIsProposer) return;
     await submitVote("veto", (identity) =>

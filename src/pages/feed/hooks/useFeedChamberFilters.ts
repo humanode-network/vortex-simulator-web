@@ -2,7 +2,10 @@ import { useEffect, useEffectEvent, useReducer, useState } from "react";
 
 import { OPPORTUNITY_REFRESH_MS } from "@/lib/governorOpportunityPages";
 import { loadFeedViewer } from "@/lib/feedUrgent";
-import type { FeedScope } from "@/lib/feedScopeRouting";
+import {
+  feedScopeRequiresChambers,
+  type FeedScope,
+} from "@/lib/feedScopeRouting";
 import type { GovernorOpportunityAccountingDto } from "@/types/api";
 
 export function useFeedChamberFilters(input: {
@@ -15,7 +18,6 @@ export function useFeedChamberFilters(input: {
   const needsRetry = useEffectEvent(() => Boolean(input.loadError));
   const [chamberFilters, setChamberFilters] = useState<string[] | null>(null);
   const [chambersLoading, setChambersLoading] = useState(false);
-  const [viewerGovernorActive, setViewerGovernorActive] = useState(false);
   const [governorOpportunities, setGovernorOpportunities] =
     useState<GovernorOpportunityAccountingDto | null>(null);
   const [revision, refreshUrgent] = useReducer((value: number) => value + 1, 0);
@@ -25,7 +27,7 @@ export function useFeedChamberFilters(input: {
   );
 
   useEffect(() => {
-    const needsChambers = feedScope === "chambers" || feedScope === "urgent";
+    const needsChambers = feedScopeRequiresChambers(feedScope);
     if (!needsChambers || !address) {
       setChamberFilters(needsChambers ? [] : null);
       setChambersLoading(false);
@@ -68,13 +70,11 @@ export function useFeedChamberFilters(input: {
         }
         previous = snapshot;
         setChamberFilters(viewer.chambers);
-        setViewerGovernorActive(viewer.isGovernorActive);
         setGovernorOpportunities(viewer.governorOpportunities);
       } catch (error) {
         if (!active) return;
         previous = undefined;
         setChamberFilters([]);
-        setViewerGovernorActive(false);
         setGovernorOpportunities(null);
         onLoadError((error as Error).message);
       } finally {
@@ -109,6 +109,5 @@ export function useFeedChamberFilters(input: {
     eventRevision,
     governorOpportunities,
     refreshUrgent,
-    viewerGovernorActive,
   };
 }
