@@ -53,6 +53,18 @@ export function viewerIsProposalAuthor(
   return addressesReferToSameIdentity(viewerAddress, proposerAddress);
 }
 
+// The node whose objection triggered a system referendum is recorded as
+// its proposer, but retains the same ordinary vote as other active nodes.
+export function ordinaryVoteAuthorExcluded(
+  proposal: Pick<ChamberProposalPageDto, "voteKind" | "systemReferendum">,
+  viewerIsProposer: boolean,
+) {
+  return (
+    viewerIsProposer &&
+    !(proposal.voteKind === "referendum" && proposal.systemReferendum === true)
+  );
+}
+
 export function getProposalPoolVotingGate({
   auth,
   viewerIsProposer,
@@ -155,7 +167,8 @@ export function getProposalChamberPageDerivation({
       ? proposal.milestoneIndex
       : null;
   const referendumVote = proposal.voteKind === "referendum";
-  const vetoWindowOpen = proposal.timeLeft !== "Ended";
+  const vetoWindowOpen =
+    !proposal.vetoWindowClosed && proposal.timeLeft !== "Ended";
   const viewerIsProposer = viewerIsProposalAuthor(
     viewerAddress,
     proposal.proposerId,

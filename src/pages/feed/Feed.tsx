@@ -76,18 +76,12 @@ const Feed: React.FC = () => {
     refreshUrgent();
     return true;
   }, [dismissItem, expandedKey, refreshUrgent]);
-  const {
-    chamberPagesById,
-    chamberVetoPagesById,
-    citizenVetoPagesById,
-    finishedPagesById,
-    formationPagesById,
-    poolPagesById,
-  } = useFeedDetailPages({
-    expandedKey,
-    feedItems,
-    syncPoolStage: feedScope === "urgent" ? syncUrgentPool : undefined,
-  });
+  const { ballot, finishedPagesById, formationPagesById, poolPagesById } =
+    useFeedDetailPages({
+      expandedKey,
+      feedItems,
+      syncPoolStage: feedScope === "urgent" ? syncUrgentPool : undefined,
+    });
 
   const handleInviteAction = useCallback(
     async (item: FeedItemDto, action: "accept" | "decline") => {
@@ -145,9 +139,7 @@ const Feed: React.FC = () => {
       />
 
       <FeedListSection
-        chamberPagesById={chamberPagesById}
-        chamberVetoPagesById={chamberVetoPagesById}
-        citizenVetoPagesById={citizenVetoPagesById}
+        ballot={ballot}
         expandedKey={expandedKey}
         feedListRef={feedListRef}
         finishedPagesById={finishedPagesById}

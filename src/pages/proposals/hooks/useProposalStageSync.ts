@@ -158,8 +158,10 @@ export async function syncToCanonicalProposalStage(
   }
   const status = await apiProposalStatus(input.proposalId);
   if (input.isCurrent && !input.isCurrent()) return false;
-  if (isEmbeddedVetoRouteOverride(input.currentPath, status)) return false;
-  if (!shouldNavigateToCanonicalRoute(input.currentPath, status)) {
+  if (
+    isEmbeddedVetoRouteOverride(input.currentPath, status) ||
+    !shouldNavigateToCanonicalRoute(input.currentPath, status)
+  ) {
     input.onSameStage?.(status);
     return false;
   }

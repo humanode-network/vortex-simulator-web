@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router";
 import { ProposalPageHeader } from "@/components/ProposalPageHeader";
 import { HintLabel } from "@/components/Hint";
 import { SectionHeader } from "@/components/SectionHeader";
@@ -7,11 +6,11 @@ import {
   apiChamberVote,
   apiCitizenVetoVote,
   apiProposalChamberPage,
-  getApiErrorPayload,
 } from "@/lib/apiClient";
 import {
   getProposalChamberPageDerivation,
   getProposalOrdinaryVoteGate,
+  ordinaryVoteAuthorExcluded,
 } from "@/lib/proposalUi";
 import { useProposalTransitionNotice } from "./hooks/useProposalStageSync";
 import { useAuth } from "@/app/auth/AuthContext";
@@ -19,6 +18,7 @@ import { ProposalDeliberation } from "./ProposalDeliberation";
 import { ProposalPageLoadingState } from "./shared/ProposalPageLoadingState";
 import { ProposalTimelineSection } from "./shared/ProposalTimelineSection";
 import { useProposalVotePage } from "./hooks/useProposalVotePage";
+import { withVoteRoute, type VoteRouteProps } from "./shared/VoteRoute";
 import { ProposalPageShell } from "./shared/ProposalPageShell";
 import { ProposalVoteStatsGrid } from "./shared/ProposalVoteStatsGrid";
 import { ProposalDelegationContext } from "./shared/ProposalDelegationContext";
@@ -26,47 +26,24 @@ import { ProposalChamberHeaderActions } from "./chamber/ProposalChamberHeaderAct
 import { ProposalDetailsSections } from "./shared/ProposalDetailsSections";
 import { FormationTeamMembership } from "./formation/FormationTeamMembership";
 
-const ProposalChamber: React.FC = () => {
-  const { id } = useParams();
-  const { address } = useAuth();
-  const [rejectedFor, setRejectedFor] = useState<string | null>(null);
-  return (
-    <ChamberPage
-      key={`${id}:${address}`}
-      id={id}
-      walletChanged={rejectedFor === id}
-      onWalletChangeRejected={setRejectedFor}
-    />
-  );
-};
-
-function ChamberPage({
-  id,
-  walletChanged,
-  onWalletChangeRejected,
-}: {
-  id?: string;
-  walletChanged: boolean;
-  onWalletChangeRejected: (proposalId: string | null) => void;
-}) {
+function ChamberPage(props: VoteRouteProps) {
+  const { id } = props;
   const auth = useAuth();
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [submittingVetoKey, setSubmittingVetoKey] = useState<string | null>(
-    null,
-  );
   const [yesScore, setYesScore] = useState(5);
   const {
     loadError,
     page: proposal,
-    reloadPage: loadPage,
     timeline,
     timelineError,
-    syncProposalStage,
-    stale,
-    refreshBallot,
+    refreshIssue,
+    submitVote,
+    submitError,
+    submitting,
+    submittingVeto,
+    vetoWindowOpen,
+    reloadPage: loadPage,
   } = useProposalVotePage(
-    id,
+    props,
     apiProposalChamberPage,
     "Failed to load proposal",
   );
@@ -88,7 +65,7 @@ function ChamberPage({
   if (!proposal) {
     return (
       <ProposalPageLoadingState
-        fallbackMessage="Loading proposal…"
+        fallbackMessage={refreshIssue ?? "Loading proposal…"}
         loadError={loadError}
         transitionNotice={transitionNotice}
         unavailableFallback="Failed to load proposal."
@@ -106,8 +83,11 @@ function ChamberPage({
     closedReason: chamberPage.vetoWindowOpen
       ? "Ordinary chamber voting is closed. Only veto actions remain in this window."
       : "Voting has ended.",
-    submitting: submitting || stale,
-    viewerIsProposer: chamberPage.viewerIsProposer,
+    submitting,
+    viewerIsProposer: ordinaryVoteAuthorExcluded(
+      proposal,
+      chamberPage.viewerIsProposer,
+    ),
     votingClosed: chamberPage.ordinaryVoteClosed,
   });
   const stageLinks = id
@@ -122,65 +102,26 @@ function ChamberPage({
     choice: "yes" | "no" | "abstain",
     score?: number,
   ) => {
-    if (!id || ordinaryVoteGate.disabled) return;
-    setSubmitting(true);
-    setSubmitError(null);
-    onWalletChangeRejected(null);
-    try {
-      await apiChamberVote({
-        proposalId: id,
+    if (ordinaryVoteGate.disabled) return;
+    await submitVote("ordinary", (identity) =>
+      apiChamberVote({
+        ...identity,
         choice,
-        score: choice === "yes" && proposal?.scoreEnabled ? score : undefined,
-        expectedActorAddress: auth.address ?? undefined,
-        expectedOccurrenceStartedAt: proposal.occurrenceStartedAt,
-      });
-      const redirected = await syncProposalStage();
-      if (redirected) return;
-      await loadPage();
-    } catch (error) {
-      const code = getApiErrorPayload(error)?.error?.code;
-      if (code === "session_wallet_changed") {
-        onWalletChangeRejected(id);
-        await auth.refresh();
-        return;
-      }
-      if (
-        code === "stage_closed" ||
-        code === "vote_finalizing" ||
-        code === "stage_invalid"
-      ) {
-        await refreshBallot();
-      }
-      setSubmitError((error as Error).message);
-    } finally {
-      setSubmitting(false);
-      void syncProposalStage();
-    }
+        score: choice === "yes" && proposal.scoreEnabled ? score : undefined,
+      }),
+    );
   };
 
   const handleCitizenVetoVote = async (choice: "veto" | "keep") => {
     if (
-      !id ||
-      stale ||
-      submittingVetoKey ||
+      !vetoWindowOpen ||
       chamberPage.viewerIsProposer ||
       !proposal.citizenVeto.viewer.eligible
-    ) {
+    )
       return;
-    }
-    setSubmittingVetoKey(`citizen:${choice}`);
-    setSubmitError(null);
-    try {
-      await apiCitizenVetoVote({ proposalId: id, choice });
-      const redirected = await syncProposalStage();
-      if (redirected) return;
-      await loadPage();
-    } catch (error) {
-      setSubmitError((error as Error).message);
-    } finally {
-      setSubmittingVetoKey(null);
-      void syncProposalStage();
-    }
+    await submitVote("veto", (identity) =>
+      apiCitizenVetoVote({ ...identity, choice }),
+    );
   };
 
   return (
@@ -194,12 +135,6 @@ function ChamberPage({
         proposer={proposal.proposer}
         stageLinks={stageLinks}
       >
-        {walletChanged ? (
-          <p role="alert" className="text-center text-sm text-destructive">
-            The connected wallet changed. Your vote was not recorded.
-          </p>
-        ) : null}
-        {stale && <p role="status">Voting changed. Refreshing this ballot…</p>}
         <ProposalChamberHeaderActions
           id={id}
           milestoneVoteIndex={chamberPage.milestoneVoteIndex}
@@ -211,8 +146,9 @@ function ChamberPage({
           scoreLabel={chamberPage.scoreLabel}
           setYesScore={setYesScore}
           submitError={submitError}
-          submittingVetoKey={submittingVetoKey}
-          vetoWindowOpen={chamberPage.vetoWindowOpen && !stale}
+          submitting={submitting}
+          submittingVeto={submittingVeto}
+          vetoWindowOpen={vetoWindowOpen}
           viewerIsProposer={chamberPage.viewerIsProposer}
           viewerVoteLabel={chamberPage.viewerVoteLabel}
           yesScore={yesScore}
@@ -304,4 +240,4 @@ function ChamberPage({
   );
 }
 
-export default ProposalChamber;
+export default withVoteRoute(ChamberPage);

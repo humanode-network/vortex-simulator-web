@@ -925,3 +925,66 @@ for (const theme of ["sky", "light", "night", "fire"] as const) {
     });
   });
 }
+
+test("Urgent Feed fetches each milestone’s Chamber tally for the same proposal", async ({
+  page,
+}) => {
+  await installFixtures(page);
+  let milestone = 1;
+  const openedAt = () =>
+    milestone === 1 ? "2026-09-04T00:00:00.000Z" : "2026-09-07T00:00:00.000Z";
+  const reads: number[] = [];
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), true);
+    return route.fulfill({
+      json: {
+        ...data,
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          snapshotId: "ledger-" + milestone,
+          chamber: { raw: 1, accountable: 1, completed: 0, required: 1 },
+          items: [
+            {
+              ...opportunities[4],
+              proposalTitle: "Project milestone",
+              openedAt: openedAt(),
+              occurrenceId: "another-policy:vote:" + openedAt(),
+            },
+          ],
+          page: { ...data.opportunityAccounting.page, total: 1 },
+        },
+      },
+    });
+  });
+  await page.route("**/api/proposals/another-policy/chamber", (route) => {
+    reads.push(milestone);
+    return route.fulfill({
+      json: {
+        occurrenceStartedAt: openedAt(),
+        milestoneIndex: milestone,
+        activeGovernors: 4,
+        attentionQuorum: 0.5,
+        engagedGovernors: 1,
+        votes: {
+          yes: milestone === 1 ? 1 : 0,
+          no: milestone === 2 ? 1 : 0,
+          abstain: 0,
+        },
+        timeLeft: milestone === 1 ? "1h 30m" : "4d 00h",
+        passingRule: "Two thirds",
+      },
+    });
+  });
+  await page.goto("/app/feed");
+  const card = page.getByText("Project milestone", { exact: true });
+  await card.click();
+  await expect(page.getByText("Yes 1", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Total 1 · Time left 1h 30m/)).toBeVisible();
+  milestone = 2;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Vote snapshot")).toHaveCount(0);
+  await card.click();
+  await expect(page.getByText("No 1", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Total 1 · Time left 4d 00h/)).toBeVisible();
+  expect(reads).toEqual([1, 2]);
+});

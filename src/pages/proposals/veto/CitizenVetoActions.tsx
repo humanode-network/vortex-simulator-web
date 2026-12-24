@@ -5,7 +5,8 @@ type CitizenVetoActionsProps = {
   citizenVeto: ChamberProposalPageDto["citizenVeto"];
   viewerIsProposer: boolean;
   windowOpen: boolean;
-  submittingKey: string | null;
+  busy: boolean;
+  submittingVeto: boolean;
   onVote: () => void;
 };
 
@@ -13,14 +14,15 @@ export const CitizenVetoActions: React.FC<CitizenVetoActionsProps> = ({
   citizenVeto,
   viewerIsProposer,
   windowOpen,
-  submittingKey,
+  busy,
+  submittingVeto,
   onVote,
 }) => {
   const currentVote = citizenVeto.viewer.currentVote;
   const vetoRecorded = currentVote === "veto";
   const tone = currentVote === "keep" ? "neutral" : "destructive";
   const disabled =
-    Boolean(submittingKey) ||
+    busy ||
     viewerIsProposer ||
     !windowOpen ||
     !citizenVeto.available ||
@@ -32,7 +34,7 @@ export const CitizenVetoActions: React.FC<CitizenVetoActionsProps> = ({
       <VoteButton
         tone={tone}
         label={
-          submittingKey
+          submittingVeto
             ? "Casting veto..."
             : currentVote === "veto"
               ? "Citizen veto cast"

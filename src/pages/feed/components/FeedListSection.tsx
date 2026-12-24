@@ -12,21 +12,12 @@ import {
   getFeedFormationStats,
   getFeedPoolStats,
 } from "@/lib/feedStageStats";
-import type {
-  ChamberVetoProposalPageDto,
-  CitizenVetoProposalPageDto,
-  FeedItemDto,
-  ProposalFinishedPageDto,
-} from "@/types/api";
+import type { FeedItemDto, ProposalFinishedPageDto } from "@/types/api";
+import type { FeedBallot } from "../hooks/useFeedDetailPages";
 import { FeedExpandedContent } from "./FeedExpandedContent";
 
 type FeedListSectionProps = {
-  chamberPagesById: Record<
-    string,
-    import("@/types/api").ChamberProposalPageDto | undefined
-  >;
-  chamberVetoPagesById: Record<string, ChamberVetoProposalPageDto | undefined>;
-  citizenVetoPagesById: Record<string, CitizenVetoProposalPageDto | undefined>;
+  ballot: FeedBallot | null;
   expandedKey: string | null;
   feedListRef: RefObject<HTMLDivElement | null>;
   finishedPagesById: Record<string, ProposalFinishedPageDto | undefined>;
@@ -46,9 +37,7 @@ type FeedListSectionProps = {
 };
 
 export function FeedListSection({
-  chamberPagesById,
-  chamberVetoPagesById,
-  citizenVetoPagesById,
+  ballot,
   expandedKey,
   feedListRef,
   finishedPagesById,
@@ -75,16 +64,9 @@ export function FeedListSection({
           : null;
         const poolPage =
           item.stage === "pool" ? poolPagesById[proposalId] : null;
-        const chamberPage =
-          item.stage === "vote" ? chamberPagesById[proposalId] : null;
-        const citizenVetoPage =
-          item.stage === "citizen_veto"
-            ? citizenVetoPagesById[proposalId]
-            : null;
-        const chamberVetoPage =
-          item.stage === "chamber_veto"
-            ? chamberVetoPagesById[proposalId]
-            : null;
+        const expanded = expandedKey === itemKey;
+        const { chamberPage, citizenVetoPage, chamberVetoPage } =
+          (expanded && ballot) || {};
         const formationPage =
           item.stage === "build" ? formationPagesById[proposalId] : null;
 
@@ -106,7 +88,6 @@ export function FeedListSection({
           chamberVetoPage?.stats ??
           item.stats ??
           [];
-        const expanded = expandedKey === itemKey;
         const rail =
           expanded || item.actionable
             ? "action"

@@ -14,12 +14,59 @@ import {
 } from "@/lib/apiClient";
 import { usePoolRefresh } from "@/pages/proposals/pool/usePoolRefresh";
 import type {
+  ChamberProposalPageDto,
   ChamberVetoProposalPageDto,
   CitizenVetoProposalPageDto,
   FeedItemDto,
   PoolProposalPageDto,
   ProposalFinishedPageDto,
 } from "@/types/api";
+
+export type FeedBallot = {
+  chamberPage?: ChamberProposalPageDto;
+  citizenVetoPage?: CitizenVetoProposalPageDto;
+  chamberVetoPage?: ChamberVetoProposalPageDto;
+};
+
+// A proposal can have several votes. Scope each read to the expanded feed
+// record, which includes the Governor opportunity's occurrence ID.
+function useExpandedBallot(
+  item: FeedItemDto | undefined,
+  proposalId: string | undefined,
+) {
+  const [detail, setDetail] = useState<{
+    item: FeedItemDto;
+    ballot: FeedBallot;
+  } | null>(null);
+  useEffect(() => {
+    setDetail(null);
+    if (!item || !proposalId || hasFinishedRoute(item.href)) return;
+    let active = true;
+    const load = async (): Promise<FeedBallot | undefined> => {
+      if (item.stage === "vote")
+        return { chamberPage: await apiProposalChamberPage(proposalId) };
+      if (item.stage === "citizen_veto")
+        return {
+          citizenVetoPage: await apiProposalCitizenVetoPage(proposalId),
+        };
+      if (item.stage === "chamber_veto")
+        return {
+          chamberVetoPage: await apiProposalChamberVetoPage(proposalId),
+        };
+    };
+    void load()
+      .then((ballot) => {
+        if (active && ballot) setDetail({ item, ballot });
+      })
+      .catch(() => {
+        // The card still links to the proposal. Reopening it retries the read.
+      });
+    return () => {
+      active = false;
+    };
+  }, [item, proposalId]);
+  return detail && detail.item === item ? detail.ballot : null;
+}
 
 export function useFeedDetailPages(input: {
   expandedKey: string | null;
@@ -29,15 +76,6 @@ export function useFeedDetailPages(input: {
   const { expandedKey, feedItems, syncPoolStage } = input;
   const [poolPagesById, setPoolPagesById] = useState<
     Record<string, PoolProposalPageDto | undefined>
-  >({});
-  const [chamberPagesById, setChamberPagesById] = useState<
-    Record<string, import("@/types/api").ChamberProposalPageDto | undefined>
-  >({});
-  const [citizenVetoPagesById, setCitizenVetoPagesById] = useState<
-    Record<string, CitizenVetoProposalPageDto | undefined>
-  >({});
-  const [chamberVetoPagesById, setChamberVetoPagesById] = useState<
-    Record<string, ChamberVetoProposalPageDto | undefined>
   >({});
   const [formationPagesById, setFormationPagesById] = useState<
     Record<string, import("@/types/api").FormationProposalPageDto | undefined>
@@ -50,6 +88,7 @@ export function useFeedDetailPages(input: {
     ? feedItems?.find((entry) => feedItemKey(entry) === expandedKey)
     : undefined;
   const proposalId = item && (proposalIdFromHref(item.href) ?? item.id);
+  const ballot = useExpandedBallot(item, proposalId);
   const updatePool = useCallback(
     (page: PoolProposalPageDto) => {
       if (proposalId)
@@ -78,27 +117,6 @@ export function useFeedDetailPages(input: {
       return;
     }
 
-    if (item.stage === "vote" && chamberPagesById[proposalId] === undefined) {
-      void apiProposalChamberPage(proposalId).then((page) => {
-        setChamberPagesById((curr) => ({ ...curr, [proposalId]: page }));
-      });
-    }
-    if (
-      item.stage === "citizen_veto" &&
-      citizenVetoPagesById[proposalId] === undefined
-    ) {
-      void apiProposalCitizenVetoPage(proposalId).then((page) => {
-        setCitizenVetoPagesById((curr) => ({ ...curr, [proposalId]: page }));
-      });
-    }
-    if (
-      item.stage === "chamber_veto" &&
-      chamberVetoPagesById[proposalId] === undefined
-    ) {
-      void apiProposalChamberVetoPage(proposalId).then((page) => {
-        setChamberVetoPagesById((curr) => ({ ...curr, [proposalId]: page }));
-      });
-    }
     if (
       item.stage === "build" &&
       formationPagesById[proposalId] === undefined
@@ -107,20 +125,10 @@ export function useFeedDetailPages(input: {
         setFormationPagesById((curr) => ({ ...curr, [proposalId]: page }));
       });
     }
-  }, [
-    item,
-    proposalId,
-    chamberPagesById,
-    citizenVetoPagesById,
-    chamberVetoPagesById,
-    formationPagesById,
-    finishedPagesById,
-  ]);
+  }, [item, proposalId, formationPagesById, finishedPagesById]);
 
   return {
-    chamberPagesById,
-    chamberVetoPagesById,
-    citizenVetoPagesById,
+    ballot,
     finishedPagesById,
     formationPagesById,
     poolPagesById,

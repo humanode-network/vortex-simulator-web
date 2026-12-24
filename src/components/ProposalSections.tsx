@@ -590,16 +590,20 @@ function isLikelyAddress(value: string): boolean {
 function snapshotStageHref(
   proposalId: string,
   stage: "pool" | "vote" | "citizen_veto" | "chamber_veto" | "build",
+  eventId: string,
 ): string | null {
   if (stage === "pool")
     return `/app/proposals/${proposalId}/pp?snapshotStage=pool`;
-  if (stage === "vote")
-    return `/app/proposals/${proposalId}/chamber?snapshotStage=vote`;
+  const query = new URLSearchParams({
+    snapshotStage: stage,
+    snapshotId: eventId,
+  });
+  if (stage === "vote") return `/app/proposals/${proposalId}/chamber?${query}`;
   if (stage === "citizen_veto") {
-    return `/app/proposals/${proposalId}/citizen-veto?snapshotStage=citizen_veto`;
+    return `/app/proposals/${proposalId}/citizen-veto?${query}`;
   }
   if (stage === "chamber_veto") {
-    return `/app/proposals/${proposalId}/chamber-veto?snapshotStage=chamber_veto`;
+    return `/app/proposals/${proposalId}/chamber-veto?${query}`;
   }
   // `build` stage can become unavailable after terminal transition.
   return null;
@@ -683,6 +687,7 @@ export function ProposalTimelineCard({
                       const href = snapshotStageHref(
                         proposalId,
                         item.snapshot.fromStage,
+                        item.id,
                       );
                       if (!href) return null;
                       return (

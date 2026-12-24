@@ -736,6 +736,7 @@ export type ProposalStatusDto = {
   canonicalStage: ProposalStageDto;
   canonicalRoute: string;
   ordinaryVoteClosed?: boolean;
+  vetoWindowClosed?: boolean;
   votePassedAt?: string | null;
   redirectReason?: string;
   formationProjectState?:
@@ -973,6 +974,8 @@ export type PoolProposalPageDto = {
 export type ChamberProposalPageDto = {
   viewerAddress?: string | null;
   occurrenceStartedAt: string;
+  vetoWindowClosed?: boolean;
+  systemReferendum?: boolean;
   title: string;
   proposer: string;
   proposerId: string;
@@ -1079,7 +1082,16 @@ export type ChamberProposalPageDto = {
   };
 };
 
-export type CitizenVetoProposalPageDto = {
+type VetoBallotDto = Pick<
+  ChamberProposalPageDto,
+  | "viewerAddress"
+  | "occurrenceStartedAt"
+  | "votePassedAt"
+  | "milestoneIndex"
+  | "vetoWindowClosed"
+>;
+
+export type CitizenVetoProposalPageDto = VetoBallotDto & {
   title: string;
   proposer: string;
   proposerId: string;
@@ -1108,7 +1120,7 @@ export type CitizenVetoProposalPageDto = {
   };
 };
 
-export type ChamberVetoProposalPageDto = {
+export type ChamberVetoProposalPageDto = VetoBallotDto & {
   title: string;
   proposer: string;
   proposerId: string;

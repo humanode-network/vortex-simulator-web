@@ -1,30 +1,48 @@
 import { useCallback, useRef, useState } from "react";
 
 import { useAuth, useVerifyViewer } from "@/app/auth/AuthContext";
-import type { ChamberProposalPageDto, ProposalStatusDto } from "@/types/api";
+import { getApiErrorPayload, type ApiError } from "@/lib/apiClient";
+import type {
+  ChamberProposalPageDto,
+  ChamberVetoProposalPageDto,
+  CitizenVetoProposalPageDto,
+  ProposalStatusDto,
+} from "@/types/api";
+import type { VoteRouteProps } from "../shared/VoteRoute";
 import { useProposalPageData } from "./useProposalPageData";
 import { useProposalStageSync } from "./useProposalStageSync";
 
-// A milestone can replace another milestone without changing the route.
-// The same is true of ordinary voting closing and the veto window opening.
-function ballotChanged(
-  page: ChamberProposalPageDto,
-  status: ProposalStatusDto,
-) {
+type BallotPage =
+  | ChamberProposalPageDto
+  | CitizenVetoProposalPageDto
+  | ChamberVetoProposalPageDto;
+
+type VoteKind = "ordinary" | "veto";
+
+type BallotIdentity = {
+  proposalId: string;
+  expectedActorAddress?: string;
+  expectedOccurrenceStartedAt: string;
+};
+
+function ballotChanged(page: BallotPage, status: ProposalStatusDto) {
   return (
-    status.canonicalStage === "vote" &&
-    (status.updatedAt !== page.occurrenceStartedAt ||
-      (status.pendingMilestoneIndex ?? null) !== page.milestoneIndex ||
-      (status.ordinaryVoteClosed !== undefined &&
-        status.ordinaryVoteClosed !== page.ordinaryVoteClosed) ||
-      (status.votePassedAt !== undefined &&
-        status.votePassedAt !== page.votePassedAt))
+    status.updatedAt !== page.occurrenceStartedAt ||
+    (status.pendingMilestoneIndex ?? null) !== page.milestoneIndex ||
+    ("ordinaryVoteClosed" in page &&
+      status.ordinaryVoteClosed !== undefined &&
+      status.ordinaryVoteClosed !== page.ordinaryVoteClosed) ||
+    (status.votePassedAt !== undefined &&
+      status.votePassedAt !== page.votePassedAt) ||
+    (status.vetoWindowClosed !== undefined &&
+      status.vetoWindowClosed !==
+        (page.vetoWindowClosed ?? page.timeLeft === "Ended"))
   );
 }
 
-export function useProposalVotePage(
-  id: string | undefined,
-  fetchPage: (id: string) => Promise<ChamberProposalPageDto>,
+export function useProposalVotePage<T extends BallotPage>(
+  { id, onWalletChangeRejected }: VoteRouteProps,
+  fetchPage: (id: string) => Promise<T>,
   pageErrorFallback: string,
 ) {
   const auth = useAuth();
@@ -42,27 +60,91 @@ export function useProposalVotePage(
     loadPage,
     pageErrorFallback,
   });
-  const [stale, setStale] = useState(false);
-  const refreshing = useRef(false);
-  const refreshBallot = async () => {
-    if (refreshing.current) return;
-    refreshing.current = true;
-    setStale(true);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submittingKind, setSubmittingKind] = useState<VoteKind | null>(null);
+  const [refreshIssue, setRefreshIssue] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const busy = useRef(false);
+
+  // A failed read after a successful command must never look like a failed
+  // vote or expose the previous choice as current. Retry only the read.
+  const refreshBallot = async (saved = false) => {
+    setRefreshing(true);
     try {
-      await data.reloadPage();
-      setStale(false);
+      if (await data.reloadPage()) setRefreshIssue(null);
     } catch {
-      // Do not re-enable a ballot known to be stale. Retry on the next poll.
+      setRefreshIssue(
+        (prior) =>
+          prior ??
+          (saved
+            ? "Your vote was recorded. Retrying the ballot refresh…"
+            : "Voting changed. Retrying the ballot refresh…"),
+      );
     } finally {
-      refreshing.current = false;
+      setRefreshing(false);
     }
   };
+
   const syncProposalStage = useProposalStageSync(id, {
     onSameStage(status) {
-      if (data.page && (stale || ballotChanged(data.page, status))) {
-        void refreshBallot();
+      if (busy.current || !data.page) return;
+      if (refreshIssue || ballotChanged(data.page, status)) {
+        busy.current = true;
+        void refreshBallot().finally(() => {
+          busy.current = false;
+        });
       }
     },
   });
-  return { ...data, syncProposalStage, stale, refreshBallot };
+
+  const submitVote = async (
+    kind: VoteKind,
+    send: (identity: BallotIdentity) => Promise<unknown>,
+  ) => {
+    if (busy.current || refreshIssue || !data.page?.occurrenceStartedAt) return;
+    busy.current = true;
+    setSubmittingKind(kind);
+    setSubmitError(null);
+    onWalletChangeRejected(null);
+    try {
+      await send({
+        proposalId: id,
+        expectedActorAddress:
+          auth.address ?? data.page.viewerAddress ?? undefined,
+        expectedOccurrenceStartedAt: data.page.occurrenceStartedAt,
+      });
+      if (!(await syncProposalStage())) await refreshBallot(true);
+    } catch (error) {
+      const code = getApiErrorPayload(error)?.error?.code;
+      if (code === "session_wallet_changed") {
+        setRefreshIssue(
+          "The connected wallet changed. Refreshing this ballot…",
+        );
+        onWalletChangeRejected(id);
+        await auth.refresh();
+        return;
+      }
+      if ((error as ApiError).status === 409) await refreshBallot();
+      setSubmitError((error as Error).message);
+    } finally {
+      busy.current = false;
+      setSubmittingKind(null);
+      void syncProposalStage();
+    }
+  };
+
+  return {
+    ...data,
+    page: refreshIssue ? null : data.page,
+    refreshIssue,
+    submitVote,
+    submitError,
+    submittingVeto: submittingKind === "veto",
+    submitting: submittingKind !== null || refreshing,
+    vetoWindowOpen: Boolean(
+      data.page?.occurrenceStartedAt &&
+        !data.page.vetoWindowClosed &&
+        data.page.timeLeft !== "Ended",
+    ),
+  };
 }

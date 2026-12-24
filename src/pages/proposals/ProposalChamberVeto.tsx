@@ -1,6 +1,3 @@
-import { useState } from "react";
-import { useParams } from "react-router";
-
 import { ProposalPageHeader } from "@/components/ProposalPageHeader";
 import { SectionHeader } from "@/components/SectionHeader";
 import { Surface } from "@/components/Surface";
@@ -10,43 +7,42 @@ import {
 } from "@/lib/apiClient";
 import { viewerIsProposalAuthor } from "@/lib/proposalUi";
 import { formatLoadError } from "@/lib/errorFormatting";
-import {
-  useProposalStageSync,
-  useProposalTransitionNotice,
-} from "./hooks/useProposalStageSync";
+import { useProposalTransitionNotice } from "./hooks/useProposalStageSync";
 import { useAuth } from "@/app/auth/AuthContext";
 import { ProposalDeliberation } from "./ProposalDeliberation";
 import { ProposalPageLoadingState } from "./shared/ProposalPageLoadingState";
 import { ProposalTimelineSection } from "./shared/ProposalTimelineSection";
-import { useProposalPageData } from "./hooks/useProposalPageData";
+import { useProposalVotePage } from "./hooks/useProposalVotePage";
+import { withVoteRoute, type VoteRouteProps } from "./shared/VoteRoute";
 import { ProposalPageShell } from "./shared/ProposalPageShell";
 import { ProposalChamberVetoCard } from "./veto/ProposalChamberVetoCard";
 import { ProposalChamberVetoStats } from "./veto/ProposalChamberVetoStats";
 import { ProposalDetailsSections } from "./shared/ProposalDetailsSections";
 
-const ProposalChamberVeto: React.FC = () => {
-  const { id } = useParams();
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submittingKey, setSubmittingKey] = useState<string | null>(null);
+function ChamberVetoPage(props: VoteRouteProps) {
+  const { id } = props;
   const auth = useAuth();
   const {
     loadError,
     page: proposal,
-    reloadPage: loadPage,
     timeline,
     timelineError,
-  } = useProposalPageData({
-    id,
-    loadPage: apiProposalChamberVetoPage,
-    pageErrorFallback: "Failed to load chamber veto",
-  });
-  const syncProposalStage = useProposalStageSync(id);
+    refreshIssue,
+    submitVote,
+    submitError,
+    submitting,
+    vetoWindowOpen,
+  } = useProposalVotePage(
+    props,
+    apiProposalChamberVetoPage,
+    "Failed to load chamber veto",
+  );
   const transitionNotice = useProposalTransitionNotice();
 
   if (!proposal) {
     return (
       <ProposalPageLoadingState
-        fallbackMessage="Loading chamber veto…"
+        fallbackMessage={refreshIssue ?? "Loading chamber veto…"}
         loadError={loadError}
         transitionNotice={transitionNotice}
         unavailableFallback="Failed to load chamber veto."
@@ -66,7 +62,6 @@ const ProposalChamberVeto: React.FC = () => {
         chamber_veto: `/app/proposals/${id}/chamber-veto`,
       }
     : undefined;
-  const vetoWindowOpen = proposal.timeLeft !== "Ended";
   const chamberVetoVoteCount = proposal.chambers.reduce(
     (sum, chamber) =>
       sum + chamber.votes.veto + chamber.votes.keep + chamber.votes.abstain,
@@ -77,24 +72,10 @@ const ProposalChamberVeto: React.FC = () => {
     chamberId: string,
     choice: "veto" | "keep" | "abstain",
   ) => {
-    if (!id || submittingKey || !vetoWindowOpen || viewerIsProposer) return;
-    setSubmittingKey(`${chamberId}:${choice}`);
-    setSubmitError(null);
-    try {
-      await apiChamberVetoVote({
-        proposalId: id,
-        chamberId,
-        choice,
-      });
-      const redirected = await syncProposalStage();
-      if (redirected) return;
-      await loadPage();
-    } catch (error) {
-      setSubmitError((error as Error).message);
-    } finally {
-      setSubmittingKey(null);
-      void syncProposalStage();
-    }
+    if (!vetoWindowOpen || viewerIsProposer) return;
+    await submitVote("veto", (identity) =>
+      apiChamberVetoVote({ ...identity, chamberId, choice }),
+    );
   };
 
   return (
@@ -108,6 +89,11 @@ const ProposalChamberVeto: React.FC = () => {
         proposer={proposal.proposer}
         stageLinks={stageLinks}
       >
+        {proposal.milestoneIndex != null && (
+          <p className="text-center text-sm font-semibold">
+            Milestone vote: M{proposal.milestoneIndex}
+          </p>
+        )}
         <Surface
           variant="panelAlt"
           radius="2xl"
@@ -163,7 +149,7 @@ const ProposalChamberVeto: React.FC = () => {
               key={chamber.chamberId}
               chamber={chamber}
               onVote={handleVote}
-              submitting={submittingKey !== null}
+              submitting={submitting}
               vetoWindowOpen={vetoWindowOpen}
               viewerIsProposer={viewerIsProposer}
             />
@@ -192,6 +178,6 @@ const ProposalChamberVeto: React.FC = () => {
       />
     </ProposalPageShell>
   );
-};
+}
 
-export default ProposalChamberVeto;
+export default withVoteRoute(ChamberVetoPage);

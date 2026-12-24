@@ -4,6 +4,7 @@ import {
   getProposalChamberPageDerivation,
   getProposalOrdinaryVoteGate,
   getProposalPoolVotingGate,
+  ordinaryVoteAuthorExcluded,
   proposalFormationSummaryStats,
   viewerIsProposalAuthor,
 } from "../../src/lib/proposalUi";
@@ -11,6 +12,34 @@ import type { ChamberProposalPageDto } from "../../src/types/api";
 
 const genericAddress = "5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT";
 const canonicalAddress = "hmnVXRhJsFLh5CbdxZNrn5Lu6FR2nDacxgSLrsVoyoW9ERXAP";
+
+test("only a system referendum exempts its triggering node from the ordinary self-vote rule", () => {
+  expect(
+    ordinaryVoteAuthorExcluded(
+      { voteKind: "referendum", systemReferendum: true },
+      true,
+    ),
+  ).toBe(false);
+  expect(ordinaryVoteAuthorExcluded({ voteKind: "referendum" }, true)).toBe(
+    true,
+  );
+  expect(
+    ordinaryVoteAuthorExcluded(
+      { voteKind: "referendum", systemReferendum: false },
+      true,
+    ),
+  ).toBe(true);
+  expect(
+    ordinaryVoteAuthorExcluded(
+      { voteKind: "chamber", systemReferendum: true },
+      true,
+    ),
+  ).toBe(true);
+  expect(ordinaryVoteAuthorExcluded({ voteKind: "milestone" }, false)).toBe(
+    false,
+  );
+});
+
 const authoringFixture: ChamberProposalPageDto["authoring"] = {
   kind: "project",
   presetId: null,

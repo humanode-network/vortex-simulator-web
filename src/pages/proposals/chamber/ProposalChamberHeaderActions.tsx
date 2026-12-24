@@ -21,7 +21,8 @@ type ProposalChamberHeaderActionsProps = {
   scoreLabel: "CM" | "MM" | null;
   setYesScore: (score: number) => void;
   submitError: string | null;
-  submittingVetoKey: string | null;
+  submitting: boolean;
+  submittingVeto: boolean;
   vetoWindowOpen: boolean;
   viewerIsProposer: boolean;
   viewerVoteLabel: string | null;
@@ -41,7 +42,8 @@ export const ProposalChamberHeaderActions: React.FC<
   scoreLabel,
   setYesScore,
   submitError,
-  submittingVetoKey,
+  submitting,
+  submittingVeto,
   vetoWindowOpen,
   viewerIsProposer,
   viewerVoteLabel,
@@ -76,7 +78,8 @@ export const ProposalChamberHeaderActions: React.FC<
         citizenVeto={proposal.citizenVeto}
         viewerIsProposer={viewerIsProposer}
         windowOpen={vetoWindowOpen}
-        submittingKey={submittingVetoKey}
+        busy={submitting}
+        submittingVeto={submittingVeto}
         onVote={onCitizenVetoVote}
       />
       {id ? (

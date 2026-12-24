@@ -1,6 +1,3 @@
-import { useState } from "react";
-import { useParams } from "react-router";
-
 import { ProposalPageHeader } from "@/components/ProposalPageHeader";
 import { Surface } from "@/components/Surface";
 import {
@@ -10,43 +7,42 @@ import {
 import { viewerIsProposalAuthor } from "@/lib/proposalUi";
 import { formatLoadError } from "@/lib/errorFormatting";
 import { calculateCitizenVetoSupportPercent } from "@/lib/proposalVetoUi";
-import {
-  useProposalStageSync,
-  useProposalTransitionNotice,
-} from "./hooks/useProposalStageSync";
+import { useProposalTransitionNotice } from "./hooks/useProposalStageSync";
 import { useAuth } from "@/app/auth/AuthContext";
 import { ProposalDeliberation } from "./ProposalDeliberation";
 import { ProposalPageLoadingState } from "./shared/ProposalPageLoadingState";
 import { ProposalTimelineSection } from "./shared/ProposalTimelineSection";
-import { useProposalPageData } from "./hooks/useProposalPageData";
+import { useProposalVotePage } from "./hooks/useProposalVotePage";
+import { withVoteRoute, type VoteRouteProps } from "./shared/VoteRoute";
 import { ProposalPageShell } from "./shared/ProposalPageShell";
 import { ProposalCitizenVetoActions } from "./veto/ProposalCitizenVetoActions";
 import { ProposalCitizenVetoStats } from "./veto/ProposalCitizenVetoStats";
 import { ProposalDetailsSections } from "./shared/ProposalDetailsSections";
 
-const ProposalCitizenVeto: React.FC = () => {
-  const { id } = useParams();
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+function CitizenVetoPage(props: VoteRouteProps) {
+  const { id } = props;
   const auth = useAuth();
   const {
     loadError,
     page: proposal,
-    reloadPage: loadPage,
     timeline,
     timelineError,
-  } = useProposalPageData({
-    id,
-    loadPage: apiProposalCitizenVetoPage,
-    pageErrorFallback: "Failed to load citizen veto",
-  });
-  const syncProposalStage = useProposalStageSync(id);
+    refreshIssue,
+    submitVote,
+    submitError,
+    submitting,
+    vetoWindowOpen,
+  } = useProposalVotePage(
+    props,
+    apiProposalCitizenVetoPage,
+    "Failed to load citizen veto",
+  );
   const transitionNotice = useProposalTransitionNotice();
 
   if (!proposal) {
     return (
       <ProposalPageLoadingState
-        fallbackMessage="Loading citizen veto…"
+        fallbackMessage={refreshIssue ?? "Loading citizen veto…"}
         loadError={loadError}
         transitionNotice={transitionNotice}
         unavailableFallback="Failed to load citizen veto."
@@ -75,30 +71,13 @@ const ProposalCitizenVeto: React.FC = () => {
         chamber_veto: `/app/proposals/${id}/chamber-veto`,
       }
     : undefined;
-  const vetoWindowOpen = proposal.timeLeft !== "Ended";
 
   const handleVote = async (choice: "veto" | "keep") => {
-    if (
-      !id ||
-      submitting ||
-      !vetoWindowOpen ||
-      !proposal.viewer.eligible ||
-      viewerIsProposer
-    )
+    if (!vetoWindowOpen || viewerIsProposer || !proposal.viewer.eligible)
       return;
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      await apiCitizenVetoVote({ proposalId: id, choice });
-      const redirected = await syncProposalStage();
-      if (redirected) return;
-      await loadPage();
-    } catch (error) {
-      setSubmitError((error as Error).message);
-    } finally {
-      setSubmitting(false);
-      void syncProposalStage();
-    }
+    await submitVote("veto", (identity) =>
+      apiCitizenVetoVote({ ...identity, choice }),
+    );
   };
 
   return (
@@ -112,6 +91,11 @@ const ProposalCitizenVeto: React.FC = () => {
         proposer={proposal.proposer}
         stageLinks={stageLinks}
       >
+        {proposal.milestoneIndex != null && (
+          <p className="text-center text-sm font-semibold">
+            Milestone vote: M{proposal.milestoneIndex}
+          </p>
+        )}
         <ProposalCitizenVetoActions
           onVote={handleVote}
           submitting={submitting}
@@ -164,6 +148,6 @@ const ProposalCitizenVeto: React.FC = () => {
       />
     </ProposalPageShell>
   );
-};
+}
 
-export default ProposalCitizenVeto;
+export default withVoteRoute(CitizenVetoPage);

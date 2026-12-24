@@ -17,6 +17,7 @@ type ProposalReferendumHeaderActionsProps = {
   proposal: ChamberProposalPageDto;
   submitError: string | null;
   submitting: boolean;
+  submittingVeto: boolean;
   vetoWindowOpen: boolean;
   viewerIsProposer: boolean;
 };
@@ -31,6 +32,7 @@ export const ProposalReferendumHeaderActions: React.FC<
   proposal,
   submitError,
   submitting,
+  submittingVeto,
   vetoWindowOpen,
   viewerIsProposer,
 }) => {
@@ -49,7 +51,8 @@ export const ProposalReferendumHeaderActions: React.FC<
         citizenVeto={proposal.citizenVeto}
         viewerIsProposer={viewerIsProposer}
         windowOpen={vetoWindowOpen}
-        submittingKey={submitting ? "citizen" : null}
+        busy={submitting}
+        submittingVeto={submittingVeto}
         onVote={onCitizenVetoVote}
       />
       {id ? (

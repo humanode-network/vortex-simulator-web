@@ -668,6 +668,7 @@ async function installBallot(page: Page, ballot: ChamberProposalPageDto) {
         canonicalRoute: path,
         pendingMilestoneIndex: ballot.milestoneIndex,
         ordinaryVoteClosed: ballot.ordinaryVoteClosed,
+        vetoWindowClosed: ballot.vetoWindowClosed,
         votePassedAt: ballot.votePassedAt,
         updatedAt: ballot.occurrenceStartedAt,
       },
@@ -1317,3 +1318,307 @@ for (const theme of ["sky", "light", "night", "fire"] as const) {
     });
   }
 }
+
+test("the triggering node can vote in a system referendum but cannot cast the author’s veto", async ({
+  page,
+}) => {
+  await installBallot(page, {
+    ...chamberPage,
+    voteKind: "referendum",
+    systemReferendum: true,
+    proposerId: other,
+    citizenVeto: {
+      ...chamberPage.citizenVeto,
+      available: true,
+      viewer: { eligible: true, currentVote: null },
+    },
+  });
+  const vote = page.getByRole("button", { name: "Vote yes" });
+  await expect(vote).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Citizen veto", exact: true }),
+  ).toBeDisabled();
+  const request = page.waitForRequest("**/api/command");
+  await vote.click();
+  expect((await request).postDataJSON()).toMatchObject({
+    type: "referendum.vote",
+    payload: { choice: "yes", expectedActorAddress: other },
+  });
+});
+
+for (const voteKind of ["chamber", "referendum"] as const) {
+  test(`${voteKind} recovers from a saved vote followed by a failed detail read`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const ballot: ChamberProposalPageDto = {
+      ...chamberPage,
+      voteKind,
+      votes: { yes: 1, no: 0, abstain: 0 },
+      viewerVote: {
+        choice: "yes",
+        score: null,
+        updatedAt: chamberPage.occurrenceStartedAt,
+      },
+    };
+    await installBallot(page, ballot);
+    const vote = page.getByRole("button", { name: "Vote no" });
+    await expect(vote).toBeEnabled();
+    await expect(page.getByText("1 / 0 / 0", { exact: true })).toBeVisible();
+    let writes = 0;
+    await page.route("**/api/command", (route) => {
+      writes++;
+      ballot.votes = { yes: 0, no: 1, abstain: 0 };
+      ballot.viewerVote = {
+        choice: "no",
+        score: null,
+        updatedAt: chamberPage.occurrenceStartedAt,
+      };
+      return route.fulfill({
+        json: {
+          ok: true,
+          type: voteKind + ".vote",
+          proposalId,
+          choice: "no",
+          counts: ballot.votes,
+        },
+      });
+    });
+    await page.route(
+      `**/api/proposals/${proposalId}/${voteKind}`,
+      (route) =>
+        route.fulfill({
+          status: 503,
+          json: { error: { message: "Refresh unavailable" } },
+        }),
+      { times: 1 },
+    );
+    await vote.click();
+    await expect(
+      page.getByText(/Your vote was recorded. Retrying/),
+    ).toBeVisible();
+    await expect(page.getByText(/Your current vote: Yes/)).toHaveCount(0);
+    await expect(vote).toHaveCount(0);
+    await page.clock.fastForward(8000);
+    await expect(page.getByText("0 / 1 / 0", { exact: true })).toBeVisible();
+    await expect(vote).toBeEnabled();
+    expect(writes).toBe(1);
+  });
+
+  test(`${voteKind} refreshes expired embedded veto controls and binds veto commands`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const ballot: ChamberProposalPageDto = {
+      ...chamberPage,
+      voteKind,
+      votePassedAt: "2026-08-28T11:00:00.000Z",
+      voteFinalizesAt: "2026-08-29T11:00:00.000Z",
+      ordinaryVoteClosed: true,
+      vetoWindowClosed: false,
+      timeLeft: "1m",
+      citizenVeto: {
+        ...chamberPage.citizenVeto,
+        available: true,
+        viewer: { eligible: true, currentVote: null },
+      },
+    };
+    await installBallot(page, ballot);
+    const veto = page.getByRole("button", {
+      name: "Citizen veto",
+      exact: true,
+    });
+    await expect(veto).toBeEnabled();
+    ballot.vetoWindowClosed = true;
+    ballot.timeLeft = "Ended";
+    await page.clock.fastForward(8000);
+    await expect(
+      page.getByText("Ended", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(veto).toBeDisabled();
+    ballot.vetoWindowClosed = false;
+    ballot.timeLeft = "1m";
+    await page.reload();
+    await expect(veto).toBeEnabled();
+    await page.route("**/api/command", (route) => {
+      ballot.vetoWindowClosed = true;
+      ballot.timeLeft = "Ended";
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: { code: "stage_closed", message: "Veto window ended." },
+        },
+      });
+    });
+    const request = page.waitForRequest("**/api/command");
+    await veto.click();
+    expect((await request).postDataJSON()).toMatchObject({
+      type: "veto.citizen.vote",
+      payload: {
+        proposalId,
+        choice: "veto",
+        expectedActorAddress: other,
+        expectedOccurrenceStartedAt: ballot.occurrenceStartedAt,
+      },
+    });
+    await expect(
+      page.getByText("Ended", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(veto).toBeDisabled();
+  });
+}
+
+for (const kind of ["citizen", "chamber"] as const) {
+  test(`${kind} veto tracks the displayed wallet and milestone through conflicts`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const second = "hmrSecondWallet2222222222222222222222222222222222222222";
+    const fixture = { viewer: other };
+    await installProposalFixtures(page, fixture);
+    const voteRoute = `/app/proposals/${proposalId}/chamber`;
+    let milestone = 1;
+    let closed = false;
+    const opened = () =>
+      milestone === 1
+        ? chamberPage.occurrenceStartedAt
+        : "2026-09-01T10:00:00.000Z";
+    await page.route(`**/api/proposals/${proposalId}/status`, (route) =>
+      route.fulfill({
+        json: {
+          ...statusFor("pool"),
+          canonicalStage: "vote",
+          canonicalRoute: voteRoute,
+          updatedAt: opened(),
+          pendingMilestoneIndex: milestone,
+          vetoWindowClosed: closed,
+          votePassedAt: null,
+        },
+      }),
+    );
+    await page.route(`**/api/proposals/${proposalId}/${kind}-veto`, (route) => {
+      const viewer = {
+        eligible: true,
+        currentVote: fixture.viewer === other ? "keep" : null,
+      };
+      return route.fulfill({
+        json: {
+          ...poolPage,
+          voteRoute,
+          title: `Milestone M${milestone}`,
+          votePassedAt: null,
+          vetoWindowClosed: closed,
+          timeLeft: closed ? "Ended" : "2d",
+          viewerAddress: fixture.viewer,
+          occurrenceStartedAt: opened(),
+          milestoneIndex: milestone,
+          viewer,
+          eligibleCitizens: 4,
+          vetoNeeded: 2,
+          quorumNeeded: 1,
+          votes: { veto: 0, keep: 1 },
+          attemptsUsed: 0,
+          attemptsRemaining: 2,
+          activeChambers: 1,
+          chamberThreshold: 1,
+          vetoingChambers: 0,
+          chambers: [
+            {
+              chamberId: "general",
+              chamberTitle: "General",
+              eligibleVoters: 4,
+              quorumNeeded: 1,
+              vetoNeeded: 1,
+              votes: { veto: 0, keep: 1, abstain: 0 },
+              delegation: { source: "snapshot", snapshotCapturedAt: opened() },
+              viewer,
+            },
+          ],
+        },
+      });
+    });
+    await page.goto(`/app/proposals/${proposalId}/${kind}-veto`);
+    const veto = page.getByRole("button", { name: "Veto", exact: true });
+    await expect(page.getByRole("button", { name: "Keep cast" })).toBeVisible();
+    fixture.viewer = second;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(
+      page.getByRole("button", { name: "Keep", exact: true }),
+    ).toBeEnabled();
+    milestone = 2;
+    await page.clock.fastForward(8000);
+    await expect(page.getByText(/Milestone M2 —/)).toBeVisible();
+    await page.route(
+      "**/api/command",
+      (route) => {
+        fixture.viewer = other;
+        return route.fulfill({
+          status: 409,
+          json: { error: { code: "session_wallet_changed" } },
+        });
+      },
+      { times: 1 },
+    );
+    const request = page.waitForRequest("**/api/command");
+    await veto.click();
+    expect((await request).postDataJSON()).toMatchObject({
+      type: `veto.${kind}.vote`,
+      payload: {
+        proposalId,
+        choice: "veto",
+        expectedActorAddress: second,
+        expectedOccurrenceStartedAt: opened(),
+      },
+    });
+    await expect(page.getByRole("alert")).toContainText(
+      "Your vote was not recorded.",
+    );
+    await expect(page.getByRole("button", { name: "Keep cast" })).toBeVisible();
+    await page.route("**/api/command", (route) => {
+      closed = true;
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "stage_closed" } },
+      });
+    });
+    await veto.click();
+    await expect(
+      page.getByText("Ended", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(veto).toBeDisabled();
+  });
+}
+
+test("a timeline vote snapshot displays the recorded milestone without a live ballot", async ({
+  page,
+}) => {
+  await installBallot(page, {
+    ...chamberPage,
+    voteKind: "milestone",
+    milestoneIndex: 2,
+  });
+  const items = [0, 1].map((milestoneIndex) => ({
+    id: `history ${milestoneIndex}`,
+    title: `Recorded decision M${milestoneIndex}`,
+    timestamp: "2026-08-01T00:00:00.000Z",
+    snapshot: {
+      fromStage: "vote",
+      toStage: "build",
+      milestoneIndex,
+      metrics: [{ label: "Yes votes", value: String(milestoneIndex + 2) }],
+    },
+  }));
+  await page.route(`**/api/proposals/${proposalId}/timeline`, (route) =>
+    route.fulfill({ json: { items } }),
+  );
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Vote no" })).toBeEnabled();
+  await page.getByRole("link", { name: "Open vote snapshot" }).last().click();
+  await expect(page.getByText("Recorded decision M1")).toBeVisible();
+  await expect(page.getByText("Recorded decision M0")).toHaveCount(0);
+  await expect(page.getByText("Yes votes: 3")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Vote no" })).toHaveCount(0);
+  await page.goto(`/app/proposals/${proposalId}/chamber?snapshotStage=vote`);
+  await expect(page.getByText("Recorded decision M0")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Vote no" })).toHaveCount(0);
+});

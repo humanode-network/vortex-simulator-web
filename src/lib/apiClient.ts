@@ -231,6 +231,8 @@ export type CitizenVetoVoteChoice = "veto" | "keep";
 export async function apiCitizenVetoVote(input: {
   proposalId: string;
   choice: CitizenVetoVoteChoice;
+  expectedActorAddress?: string;
+  expectedOccurrenceStartedAt: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -244,6 +246,8 @@ export async function apiCitizenVetoVote(input: {
     payload: {
       proposalId: input.proposalId,
       choice: input.choice,
+      expectedActorAddress: input.expectedActorAddress,
+      expectedOccurrenceStartedAt: input.expectedOccurrenceStartedAt,
     },
     idempotencyKey: input.idempotencyKey,
   });
@@ -626,6 +630,8 @@ export async function apiChamberVetoVote(input: {
   proposalId: string;
   chamberId: string;
   choice: ChamberVetoVoteChoice;
+  expectedActorAddress?: string;
+  expectedOccurrenceStartedAt: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -641,6 +647,8 @@ export async function apiChamberVetoVote(input: {
       proposalId: input.proposalId,
       chamberId: input.chamberId,
       choice: input.choice,
+      expectedActorAddress: input.expectedActorAddress,
+      expectedOccurrenceStartedAt: input.expectedOccurrenceStartedAt,
     },
     idempotencyKey: input.idempotencyKey,
   });
