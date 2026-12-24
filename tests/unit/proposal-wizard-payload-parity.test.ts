@@ -121,6 +121,51 @@ test("only previously funded revisions preserve legacy allocations", () => {
   expect(payload).not.toHaveProperty("fundedMilestone");
 });
 
+test("legacy editor fields round-trip with the approved budget and amount text", () => {
+  const draft = normalizeSessionDraft({
+    ...DEFAULT_DRAFT,
+    resubmitsProposalId: "approved",
+    fundedMilestone: true,
+    timeline: [
+      { title: "M1", budgetHmnd: 9.99 },
+      { id: " second ", title: "M2", budgetHmnd: "1e1" },
+    ],
+    budgetItems: [{ description: "Approved", amount: 20 }],
+  });
+  expect(proposalBudgetTotal(draft)).toBe(20);
+  expect(draftToApiForm(draft)).toMatchObject({
+    timeline: [
+      { id: "milestone-1", title: "M1", budgetHmnd: "9.99" },
+      { id: "second", title: "M2", budgetHmnd: "1e1" },
+    ],
+    budgetItems: [{ id: "budget-1", description: "Approved", amount: "20" }],
+  });
+});
+
+test("only legacy reconsideration can proceed without funded milestones", () => {
+  const draft = normalizeSessionDraft({
+    ...DEFAULT_DRAFT,
+    resubmitsProposalId: "approved",
+    fundedMilestone: true,
+    timeline: [{ title: "M1" }, { title: "M2" }],
+    budgetItems: [],
+  });
+  const validate = () =>
+    validateWizardStep("funding", {
+      draft,
+      presetId: "project.blank",
+      tierBlocked: false,
+    }).valid;
+  expect(validate()).toBe(true);
+  expect(draftToApiForm(draft).budgetItems).toEqual([]);
+  draft.timeline[0].budgetHmnd = "10";
+  expect(validate()).toBe(false);
+  draft.timeline = [];
+  expect(validate()).toBe(true);
+  delete draft.fundedMilestone;
+  expect(validate()).toBe(false);
+});
+
 test("system payload preserves executable action metadata", () => {
   const payload = draftToApiForm(
     {

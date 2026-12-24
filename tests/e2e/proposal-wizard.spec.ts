@@ -1112,6 +1112,41 @@ test("funded reconsideration preserves the approved timeline and prior decimal e
   ).toBeVisible();
 });
 
+test("an approved project without milestone funding can reach review", async ({
+  page,
+}) => {
+  await installApiFixtures(page);
+  await page.route("**/api/proposals/drafts/unfunded", (route) =>
+    route.fulfill({
+      json: {
+        ...draftDetail("unfunded", existingDraftForm),
+        fundedMilestone: true,
+        formationEligible: true,
+        editableForm: {
+          ...existingDraftForm,
+          presetId: "project.blank",
+          resubmitsProposalId: "legacy-project",
+          formationEligible: true,
+          timeline: [],
+          budgetItems: [],
+        },
+      },
+    }),
+  );
+  await page.goto("/app/proposals/new?draftId=unfunded");
+  await expect(page).toHaveURL(/step=plan/);
+  await page.locator("#how").fill("Revised delivery evidence.");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    page.getByText(/approved without milestone funding/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/step=review/);
+  await expect(
+    page.locator(".proposal-wizard__workspace").getByText("0 HMND"),
+  ).toBeVisible();
+});
+
 test("server draft links hydrate into their first incomplete step", async ({
   page,
 }) => {

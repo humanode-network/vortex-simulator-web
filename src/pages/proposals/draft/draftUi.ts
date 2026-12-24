@@ -15,6 +15,10 @@ export function ownerDraftRoute(draftId: string): string {
   return `${proposalDraftRoutes.mine}/${encodeURIComponent(draftId)}`;
 }
 
+export function referendumOutcomeRoute(proposalId: string): string {
+  return `${proposalDraftRoutes.proposals}/${encodeURIComponent(proposalId)}/finished`;
+}
+
 export function editDraftRoute(draftId: string): string {
   return `${proposalDraftRoutes.create}?draftId=${encodeURIComponent(draftId)}`;
 }

@@ -1,6 +1,9 @@
 import { addressesReferToSameIdentity } from "@/lib/addressIdentity";
 import { toTimestampMs } from "@/lib/dateTime";
+import { hasReferendumRoute, proposalIdFromHref } from "@/lib/proposalRoutes";
 import type { FeedItemDto } from "@/types/api";
+
+export { hasFinishedRoute, proposalIdFromHref } from "@/lib/proposalRoutes";
 
 export const normalizeAppHref = (href?: string) => {
   if (!href) return undefined;
@@ -30,27 +33,12 @@ export const courtCaseIdFromHref = (href?: string) => {
   return match?.[1] ?? null;
 };
 
-export const proposalIdFromHref = (href?: string) => {
-  if (!href) return null;
-  const noQuery = href.split("?")[0] ?? href;
-  const clean = noQuery.startsWith("/app/")
-    ? noQuery.slice("/app".length)
-    : noQuery;
-  const match = clean.match(
-    /^\/proposals\/([^/]+)\/(pp|chamber|citizen-veto|chamber-veto|referendum|formation|finished)$/,
-  );
-  return match?.[1] ?? null;
-};
-
 export const factionIdFromHref = (href?: string) => {
   if (!href) return null;
   const clean = href.startsWith("/app/") ? href.slice("/app".length) : href;
   const match = clean.match(/^\/factions\/([^/]+)$/);
   return match?.[1] ?? null;
 };
-
-export const hasFinishedRoute = (href?: string) =>
-  Boolean(href?.includes("/finished"));
 
 export const feedItemKey = (item: FeedItemDto) =>
   `${item.id}|${item.stage}|${item.timestamp}|${item.href ?? ""}`;
@@ -77,8 +65,7 @@ export const isUrgentItemInteractable = (
     );
   }
   if ((item.stage === "pool" || item.stage === "vote") && !isGovernorActive) {
-    if (item.href?.includes("/referendum")) return true;
-    return false;
+    return hasReferendumRoute(item.href);
   }
   return true;
 };
@@ -131,7 +118,7 @@ export function toGovernorAwareUrgentItems(input: {
 }): FeedItemDto[] {
   const eventItems = input.eventItems.filter((item) => {
     if (item.stage !== "pool" && item.stage !== "vote") return true;
-    return item.href?.includes("/referendum") === true;
+    return hasReferendumRoute(item.href);
   });
   const eligibleEvents = toUrgentItems(
     eventItems,

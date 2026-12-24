@@ -1,4 +1,5 @@
 import { proposalFormationSummaryStats } from "@/lib/proposalUi";
+import { hasFinishedRoute } from "@/lib/proposalRoutes";
 import { toTimestampMs } from "@/lib/dateTime";
 import type {
   ChamberProposalPageDto,
@@ -121,9 +122,7 @@ export function isEndedProposal(proposal: ProposalListItemDto): boolean {
   );
 }
 
-export function hasFinishedRoute(href?: string): boolean {
-  return Boolean(href?.includes("/finished"));
-}
+export { hasFinishedRoute };
 
 function proposalMatchesSearchTerm(
   proposal: ProposalListItemDto,

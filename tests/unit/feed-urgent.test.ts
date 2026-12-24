@@ -2,6 +2,7 @@ import { test, expect } from "@rstest/core";
 
 import {
   factionIdFromHref,
+  hasFinishedRoute,
   isUrgentItemInteractable,
   normalizeAppHref,
   proposalIdFromHref,
@@ -41,7 +42,47 @@ test("feed href helpers normalize app routes and extract entity ids", () => {
     "/app/factions/f1?thread=t1",
   );
   expect(proposalIdFromHref("/app/proposals/p1/chamber?x=1")).toBe("p1");
+  expect(
+    hasFinishedRoute("/app/proposals/finished-products-bbcc/chamber"),
+  ).toBe(false);
+  expect(hasFinishedRoute("/proposals/p1/finished#result")).toBe(true);
   expect(factionIdFromHref("/app/factions/f1")).toBe("f1");
+});
+
+test("a title beginning with Referendum cannot create unverified Urgent prompts", () => {
+  const ordinary: FeedItemDto[] = [
+    {
+      ...buildItem,
+      stage: "pool",
+      href: "/app/proposals/referendum-guide-001/pp",
+    },
+    {
+      ...buildItem,
+      stage: "vote",
+      href: "/proposals/referendum-guide-002/chamber",
+    },
+    {
+      ...buildItem,
+      stage: "vote",
+      href: "/proposals/p3/chamber?from=/referendum",
+    },
+  ];
+  const referendum: FeedItemDto = {
+    ...buildItem,
+    stage: "vote",
+    href: "/app/proposals/p4/referendum?from=feed",
+  };
+  expect(toUrgentItems(ordinary, false)).toEqual([]);
+  for (const isGovernorActive of [true, false]) {
+    expect(
+      toGovernorAwareUrgentItems({
+        eventItems: [...ordinary, referendum],
+        verifiedOpportunityItems: [],
+        isGovernorActive,
+        limit: 10,
+      }),
+    ).toEqual([referendum]);
+  }
 });
 
 test("urgent feed dedupes by entity and keeps newest item", () => {

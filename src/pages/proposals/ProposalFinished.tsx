@@ -1,11 +1,17 @@
-import { Link, useParams } from "react-router";
+import { useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "@/components/primitives/button";
 import { SectionHeader } from "@/components/SectionHeader";
 import { Surface } from "@/components/Surface";
 import { ProposalPageHeader } from "@/components/ProposalPageHeader";
 import { editDraftRoute, reconsiderProposalRoute } from "./draft/draftUi";
-import { apiProposalFinishedPage } from "@/lib/apiClient";
 import {
+  apiProposalFinishedPage,
+  apiProposalSubmitToPool,
+} from "@/lib/apiClient";
+import { formatProposalActionError } from "@/lib/proposalSubmitErrors";
+import {
+  useIsCurrentProposalLocation,
   useProposalStageSync,
   useProposalTransitionNotice,
 } from "./hooks/useProposalStageSync";
@@ -18,6 +24,52 @@ import { ProposalDetailsSections } from "./shared/ProposalDetailsSections";
 import { ProposalStageStatus } from "./shared/ProposalStageStatus";
 import { FormationTeamMembership } from "./formation/FormationTeamMembership";
 import { useAuth } from "@/app/auth/AuthContext";
+
+function ReopenReferendum({ draftId }: { draftId: string }) {
+  const navigate = useNavigate();
+  const isCurrent = useIsCurrentProposalLocation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const key = useRef<string | null>(null);
+  const reopen = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      // Retry an uncertain response with the same key and the original question.
+      key.current ??= `proposal-submit-${crypto.randomUUID()}`;
+      const { proposalId } = await apiProposalSubmitToPool({
+        draftId,
+        idempotencyKey: key.current,
+      });
+      if (isCurrent())
+        navigate(
+          `/app/proposals/${encodeURIComponent(proposalId)}/referendum`,
+          { replace: true },
+        );
+    } catch (cause) {
+      setError(
+        formatProposalActionError(
+          cause,
+          "The referendum could not be reopened.",
+        ),
+      );
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-2 text-center">
+      <Button type="button" size="sm" disabled={busy} onClick={reopen}>
+        {busy ? "Reopening…" : "Reopen referendum"}
+      </Button>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 const ProposalFinished: React.FC = () => {
   const { id } = useParams();
@@ -69,7 +121,12 @@ const FinishedWorkspace: React.FC<{ id?: string }> = ({ id }) => {
         chamber={proposal.chamber}
         proposer={proposal.proposer}
       >
-        {proposal.canReconsider ? (
+        {proposal.canReconsider &&
+          proposal.systemReferendum &&
+          proposal.reconsiderationDraftId && (
+            <ReopenReferendum draftId={proposal.reconsiderationDraftId} />
+          )}
+        {proposal.canReconsider && !proposal.systemReferendum ? (
           <div className="flex justify-center">
             <Button asChild size="sm">
               <Link

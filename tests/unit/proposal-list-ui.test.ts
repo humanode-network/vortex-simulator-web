@@ -252,6 +252,13 @@ test("isEndedProposal and hasFinishedRoute identify terminal cards", () => {
   ).toBe(true);
   expect(isEndedProposal(proposalFixture({ stage: "pool" }))).toBe(false);
   expect(hasFinishedRoute("/app/proposals/p1/finished")).toBe(true);
+  expect(hasFinishedRoute("/proposals/p1/finished?tab=history")).toBe(true);
+  expect(hasFinishedRoute("/app/proposals/finished-products-bbcc/pp")).toBe(
+    false,
+  );
+  expect(hasFinishedRoute("/proposals/finished-products-bbcc/chamber")).toBe(
+    false,
+  );
   expect(hasFinishedRoute("/app/proposals/p1/pp")).toBe(false);
 });
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { NavigateFunction } from "react-router";
 
 import { apiProposalDraft, apiProposalStatus } from "@/lib/apiClient";
+import { referendumOutcomeRoute } from "../draft/draftUi";
 import { normalizeSessionDraft } from "./sessionStorage";
 import { inferPresetIdFromDraft } from "./presets/registry";
 import type { DraftPublicationSummaryDto } from "@/types/api";
@@ -44,6 +45,12 @@ export function useProposalDraftHydration({
       try {
         const detail = await apiProposalDraft(requestedDraftId);
         if (!active) return;
+        if (detail.systemReferendumId) {
+          navigate(referendumOutcomeRoute(detail.systemReferendumId), {
+            replace: true,
+          });
+          return;
+        }
         if (detail.submittedProposalId) {
           try {
             const status = await apiProposalStatus(detail.submittedProposalId);
@@ -61,8 +68,10 @@ export function useProposalDraftHydration({
           throw new Error("Draft payload unavailable for editing.");
         }
 
-        const normalized = normalizeSessionDraft(detail.editableForm);
-        if (detail.fundedMilestone) normalized.fundedMilestone = true;
+        const normalized = normalizeSessionDraft({
+          ...detail.editableForm,
+          fundedMilestone: detail.fundedMilestone,
+        });
         const nextTemplateKind =
           detail.editableForm.templateId ??
           (detail.editableForm.metaGovernance ? "system" : "project");

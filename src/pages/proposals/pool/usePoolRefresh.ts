@@ -43,12 +43,19 @@ export function usePoolRefresh({
     if (!id) return;
     let active = true;
     let pending = false;
+    let refocused = false;
     let timer: number;
     let page = getInitial();
     const needsSync = () =>
       page && (hasLeftPool(page) || poolSecondsRemaining(page) === 0);
     const refresh = async () => {
-      if (pending || !active) return;
+      if (!active) return;
+      if (pending) {
+        // The outstanding read can predate a vote in another tab.
+        if (!document.hidden) refocused = true;
+        return;
+      }
+      window.clearTimeout(timer);
       pending = true;
       try {
         if (document.hidden) return;
@@ -60,12 +67,15 @@ export function usePoolRefresh({
         // Historical Pool reads succeed after withdrawal or advancement.
         // A cleared deadline alone cannot distinguish them from reopening.
         if (!due && needsSync() && (await syncStage?.())) return;
-        if (active) setProposal(page);
+        if (active && !refocused) setProposal(page);
       } catch {
         // Keep the last server state through transient poll failures.
       } finally {
         pending = false;
-        if (active) schedule();
+        if (active && refocused) {
+          refocused = false;
+          void refresh();
+        } else if (active) schedule();
       }
     };
     function schedule() {

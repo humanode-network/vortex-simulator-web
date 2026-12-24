@@ -37,7 +37,11 @@ export function BudgetStep(props: {
         </div>
         {alignedToMilestones ? (
           <div className="space-y-2">
-            {draft.timeline.length === 0 ? (
+            {draft.fundedMilestone && budgetValid && budgetTotal === 0 ? (
+              <p className="text-sm text-text">
+                This project was approved without milestone funding.
+              </p>
+            ) : draft.timeline.length === 0 ? (
               <p className="text-xs text-muted">
                 Add milestones first in Plan step to define milestone budgets.
               </p>
@@ -72,7 +76,7 @@ export function BudgetStep(props: {
                     </Label>
                     <Input
                       id={`timeline-budget-${idx}`}
-                      type="number"
+                      type={draft.fundedMilestone ? "text" : "number"}
                       min={1}
                       max={MAX_FORMATION_BUDGET}
                       readOnly={draft.fundedMilestone}

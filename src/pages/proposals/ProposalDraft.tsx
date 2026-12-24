@@ -14,7 +14,11 @@ import { formatLoadError } from "@/lib/errorFormatting";
 import type { ProposalDraftDetailDto } from "@/types/api";
 import { ProposalDraftDetailsCard } from "./draft/ProposalDraftDetailsCard";
 import { DraftPublicationActions } from "./draft/DraftPublicationActions";
-import { editDraftRoute, proposalDraftRoutes } from "./draft/draftUi";
+import {
+  editDraftRoute,
+  proposalDraftRoutes,
+  referendumOutcomeRoute,
+} from "./draft/draftUi";
 
 const ProposalDraft: React.FC = () => {
   const auth = useAuth();
@@ -42,6 +46,12 @@ const ProposalDraft: React.FC = () => {
       try {
         const res = await apiProposalDraft(id);
         if (!active) return;
+        if (res.systemReferendumId) {
+          navigate(referendumOutcomeRoute(res.systemReferendumId), {
+            replace: true,
+          });
+          return;
+        }
         setDraftDetails(res);
         setLoadError(null);
       } catch (error) {
@@ -53,7 +63,7 @@ const ProposalDraft: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [auth.authenticated, auth.enabled, auth.loading, id]);
+  }, [auth.authenticated, auth.enabled, auth.loading, id, navigate]);
 
   if (!draftDetails) {
     return (

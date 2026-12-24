@@ -474,6 +474,40 @@ test("a matching vote from another tab dismisses the pending confirmation", asyn
   expect(commands).toHaveLength(0);
 });
 
+test("refocusing during a Pool read checks for a recast before the next poll", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const pool: PoolProposalPageDto = {
+    ...poolPage,
+    viewerVote: "down",
+    downvotes: 1,
+  };
+  await installProposalFixtures(page, { viewer: other, pool });
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  const rules = await prepareUpvote(page);
+  const oldRead = holdResponse();
+  let reads = 0;
+  await page.route(`**/api/proposals/${proposalId}/pool`, async (route) => {
+    const snapshot = { ...pool };
+    if (++reads === 1) await oldRead.pending;
+    await route.fulfill({ json: snapshot });
+  });
+  await page.clock.fastForward(31_000);
+  await expect.poll(() => reads).toBe(1);
+  pool.viewerVote = "up";
+  pool.upvotes++;
+  pool.downvotes--;
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  oldRead.release();
+  await expect(page.getByText("Your vote · Upvote")).toBeVisible();
+  await expect(rules).toHaveCount(0);
+  expect(reads).toBe(2);
+});
+
 test("the triggering Governor can change the vote until the deadline and Pool reopens if support falls", async ({
   page,
 }) => {
@@ -680,6 +714,80 @@ async function installBallot(page: Page, ballot: ChamberProposalPageDto) {
   await page.goto(path);
   return fixture;
 }
+
+for (const trigger of ["focus", "poll"] as const) {
+  test(`Chamber retries a failed opening read on ${trigger}`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const path = await installChamberPage(page, { viewer: other });
+    let restored = false;
+    await page.route(`**/api/proposals/${proposalId}/chamber`, (route) => {
+      if (!restored)
+        return route.fulfill({
+          status: 503,
+          json: { error: { message: "Temporary failure" } },
+        });
+      return route.fulfill({ json: { ...chamberPage, viewerAddress: other } });
+    });
+    await page.goto(path);
+    await expect(page.getByText(/Proposal unavailable/)).toBeVisible();
+    restored = true;
+    if (trigger === "focus")
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    else await page.clock.fastForward(8_000);
+    await expect(page.getByRole("button", { name: "Vote yes" })).toBeEnabled();
+  });
+}
+
+test("a delayed milestone timeline cannot replace the next ballot's history", async ({
+  page,
+}) => {
+  const ballot: ChamberProposalPageDto = {
+    ...chamberPage,
+    voteKind: "milestone",
+    milestoneIndex: 1,
+  };
+  const timeline = `**/api/proposals/${proposalId}/timeline`;
+  const firstRead = page.waitForResponse(timeline);
+  await installBallot(page, ballot);
+  await firstRead;
+  const oldRead = holdResponse();
+  let reads = 0;
+  await page.route(timeline, async (route) => {
+    const { milestoneIndex, occurrenceStartedAt } = ballot;
+    if (++reads === 1) await oldRead.pending;
+    await route.fulfill({
+      json: {
+        items: [
+          {
+            id: `submit-${milestoneIndex}`,
+            type: "formation.milestone.submit",
+            title: `Milestone submitted (M${milestoneIndex})`,
+            timestamp: occurrenceStartedAt,
+          },
+        ],
+      },
+    });
+  });
+  ballot.occurrenceStartedAt = "2026-08-29T11:00:00.000Z";
+  ballot.milestoneIndex = 2;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => reads).toBe(1);
+  await expect(
+    page.getByText("Milestone vote: M2", { exact: true }),
+  ).toBeVisible();
+  ballot.occurrenceStartedAt = "2026-09-01T11:00:00.000Z";
+  ballot.milestoneIndex = 3;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const latest = page.getByText("Milestone submitted (M3)");
+  await expect(latest).toBeVisible();
+  const stale = page.waitForResponse(timeline);
+  oldRead.release();
+  await (await stale).finished();
+  await expect(page.getByText("Milestone submitted (M2)")).toHaveCount(0);
+  await expect(latest).toBeVisible();
+});
 
 test("the same Chamber route refreshes a new milestone and its veto window", async ({
   page,
@@ -1385,6 +1493,112 @@ test("only the proposer receives the returned-draft continuation on the public o
   await expect(
     page.getByRole("link", { name: "Continue editing" }),
   ).toHaveAttribute("href", `/app/proposals/new?draftId=${returnedDraftId}`);
+});
+
+test("a system referendum reopens directly with the unchanged decision after a retry", async ({
+  page,
+}) => {
+  await installProposalFixtures(page, { viewer: owner, stage: "failed" });
+  const outcome = `/app/proposals/${proposalId}/finished`;
+  const referendum = `/app/proposals/${proposalId}/referendum`;
+  const title = "Vortex legitimacy referendum";
+  const draft = {
+    id: returnedDraftId,
+    systemReferendumId: proposalId,
+    title,
+    chamber: "General",
+    summary: "Review legitimacy",
+    updated: chamberPage.occurrenceStartedAt,
+    publication: { status: "private" },
+  };
+  await page.route("**/api/proposals/drafts", (route) =>
+    route.fulfill({ json: { items: [draft] } }),
+  );
+  await page.route(`**/api/proposals/drafts/${returnedDraftId}`, (route) =>
+    route.fulfill({ json: draft }),
+  );
+  await page.route(`**/api/proposals/${proposalId}/finished`, (route) =>
+    route.fulfill({
+      json: {
+        ...finishedPage,
+        title,
+        systemReferendum: true,
+        resolutionKind: "citizen_veto_remand",
+        terminalLabel: "Remanded for reconsideration",
+        draftReturn: null,
+      },
+    }),
+  );
+  let reopened = false;
+  await page.route(`**/api/proposals/${proposalId}/status`, (route) =>
+    route.fulfill({
+      json: {
+        ...statusFor("pool"),
+        canonicalStage: reopened ? "vote" : "failed",
+        canonicalRoute: reopened ? referendum : outcome,
+      },
+    }),
+  );
+  await page.route(`**/api/proposals/${proposalId}/referendum`, (route) =>
+    route.fulfill({
+      json: {
+        ...chamberPage,
+        title,
+        voteKind: "referendum",
+        systemReferendum: true,
+        voterLabel: "Human nodes",
+      },
+    }),
+  );
+  const held = holdResponse();
+  const commands: unknown[] = [];
+  await page.route("**/api/command", async (route) => {
+    commands.push(route.request().postDataJSON());
+    if (commands.length === 1)
+      return route.fulfill({
+        status: 503,
+        json: { error: { message: "Temporary outage" } },
+      });
+    await held.pending;
+    reopened = true;
+    await route.fulfill({
+      json: { ok: true, draftId: returnedDraftId, proposalId },
+    });
+  });
+  await page.goto("/app/proposals/drafts");
+  await expect(
+    page.getByRole("link", { name: "Review referendum" }),
+  ).toHaveAttribute("href", outcome);
+  await expect(
+    page.getByRole("link", { name: "Continue editing" }),
+  ).toHaveCount(0);
+  const reopen = page.getByRole("button", { name: "Reopen referendum" });
+  for (const path of [
+    `/app/proposals/drafts/${returnedDraftId}`,
+    `/app/proposals/new?draftId=${returnedDraftId}`,
+  ]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(outcome);
+    await expect(reopen).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /editing|resubmit/i }),
+    ).toHaveCount(0);
+  }
+  expect(commands).toHaveLength(0);
+  await reopen.click();
+  await expect(page.getByText("Temporary outage")).toBeVisible();
+  await reopen.click();
+  await expect(page.getByRole("button", { name: "Reopening…" })).toBeDisabled();
+  held.release();
+  await expect(page).toHaveURL(referendum);
+  await expect(page.getByRole("button", { name: "Vote yes" })).toBeEnabled();
+  expect(commands).toHaveLength(2);
+  expect(commands[0]).toEqual({
+    type: "proposal.submitToPool",
+    payload: { draftId: returnedDraftId },
+    idempotencyKey: expect.any(String),
+  });
+  expect(commands[1]).toEqual(commands[0]);
 });
 
 for (const theme of ["sky", "light", "night", "fire"] as const) {

@@ -786,6 +786,7 @@ export type DraftPublicationSummaryDto = {
 
 export type ProposalDraftListItemDto = {
   id: string;
+  systemReferendumId?: string;
   title: string;
   chamber: string;
   tier: string;
@@ -865,6 +866,7 @@ export type ProposalDraftEditableFormDto = {
 
 export type ProposalDraftDetailDto = {
   id?: string;
+  systemReferendumId?: string;
   fundedMilestone?: true;
   discussionId?: string;
   submittedAt?: string | null;
@@ -1209,6 +1211,7 @@ export type FormationProposalPageDto = {
 
 export type ProposalFinishedPageDto = {
   title: string;
+  systemReferendum?: boolean;
   chamber: string;
   proposer: string;
   proposerId: string;

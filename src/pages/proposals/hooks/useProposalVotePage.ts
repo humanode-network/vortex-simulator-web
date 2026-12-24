@@ -63,6 +63,8 @@ export function useProposalVotePage<T extends BallotPage>(
     id: auth.loading && !auth.address ? undefined : id,
     loadPage,
     pageErrorFallback,
+    timelineRevision: (page) =>
+      `${page.occurrenceStartedAt}:${page.milestoneIndex}:${page.votePassedAt}`,
   });
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittingKind, setSubmittingKind] = useState<VoteKind | null>(null);
@@ -96,11 +98,19 @@ export function useProposalVotePage<T extends BallotPage>(
 
   // A read already in flight can predate a recast in another tab. Coalesce
   // focus events and fetch again once that read or a local vote completes.
+  const initialReadPending = !data.page && data.loadError === null;
   useEffect(() => {
-    if (!refreshRequested || !data.page || refreshing || submittingKind) return;
+    if (!refreshRequested || initialReadPending || refreshing || submittingKind)
+      return;
     setRefreshRequested(false);
     void refreshBallot();
-  }, [refreshRequested, data.page, refreshing, submittingKind, refreshBallot]);
+  }, [
+    refreshRequested,
+    initialReadPending,
+    refreshing,
+    submittingKind,
+    refreshBallot,
+  ]);
 
   const syncProposalStage = useProposalStageSync(id, {
     onSameStage(status, refocused) {
@@ -108,10 +118,11 @@ export function useProposalVotePage<T extends BallotPage>(
         setRefreshRequested(true);
         return;
       }
-      if (busy.current || refreshing || !data.page) return;
+      if (busy.current || refreshing || initialReadPending) return;
       // Status tracks the stage, not other tabs' recasts or time remaining.
       // Refresh those details on return and periodically while visible.
       if (
+        !data.page ||
         refreshIssue ||
         performance.now() - lastRead.current >= BALLOT_REFRESH_MS ||
         ballotChanged(data.page, status)

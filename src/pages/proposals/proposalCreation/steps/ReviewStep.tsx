@@ -100,7 +100,7 @@ export function ReviewStep(props: {
     textareaClassName,
   } = props;
   const hasFormation = formationEligible !== false;
-  const { amounts } = milestoneBudget(draft);
+  const { amounts, invalidIndex } = milestoneBudget(draft);
   const systemActionMeta = draft.metaGovernance?.action
     ? getSystemActionMeta(draft.metaGovernance.action)
     : null;
@@ -295,7 +295,8 @@ export function ReviewStep(props: {
             >
               <dl className="proposal-wizard__review-facts">
                 <ReviewFact label="Total budget">
-                  {budgetTotal > 0
+                  {budgetTotal > 0 ||
+                  (draft.fundedMilestone && invalidIndex === -1)
                     ? `${budgetTotal.toLocaleString()} HMND`
                     : "Complete the milestone budgets in Funding."}
                 </ReviewFact>
