@@ -52,7 +52,7 @@ export const CitizenVetoActions: React.FC<CitizenVetoActionsProps> = ({
           viewerIsProposer
             ? "You cannot veto your own proposal."
             : currentVote === "veto"
-              ? "Your citizen veto is already recorded."
+              ? "Your citizen veto is recorded. Open Citizen Veto to change it."
               : currentVote === "keep"
                 ? "Your citizen keep vote is already recorded. Use the Citizen Veto tab to change it."
                 : !windowOpen

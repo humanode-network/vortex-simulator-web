@@ -1,9 +1,8 @@
-import { Link } from "react-router";
-import { Button } from "@/components/primitives/button";
 import { Surface } from "@/components/Surface";
 import { formatLoadError } from "@/lib/errorFormatting";
 import type { getProposalOrdinaryVoteGate } from "@/lib/proposalUi";
 import type { ChamberProposalPageDto } from "@/types/api";
+import { VetoReview } from "../veto/VetoReview";
 import { CitizenVetoActions } from "../veto/CitizenVetoActions";
 import { ProposalOrdinaryVoteActions } from "../shared/ProposalOrdinaryVoteActions";
 
@@ -55,29 +54,7 @@ export const ProposalReferendumHeaderActions: React.FC<
         submittingVeto={submittingVeto}
         onVote={onCitizenVetoVote}
       />
-      {id ? (
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Button asChild size="sm" variant="outline">
-            <Link to={`/app/proposals/${id}/citizen-veto`}>
-              Open Citizen Veto
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline">
-            <Link to={`/app/proposals/${id}/chamber-veto`}>
-              Open Chamber Veto
-            </Link>
-          </Button>
-        </div>
-      ) : null}
-      <Surface
-        variant="panelAlt"
-        radius="2xl"
-        shadow="tile"
-        className="px-5 py-4 text-sm text-muted"
-      >
-        Use the Citizen Veto tab to inspect or cast Citizen Veto votes, and the
-        Chamber Veto tab to inspect chamber-veto activity.
-      </Surface>
+      <VetoReview id={id} proposal={proposal} windowOpen={vetoWindowOpen} />
       {submitError ? (
         <Surface
           variant="panelAlt"

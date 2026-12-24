@@ -63,7 +63,7 @@ export function ProposalCitizenVetoActions({
         </p>
         <p className="mt-2 text-xs text-muted">
           {vetoWindowOpen
-            ? "If Veto reaches the threshold before this window ends, the proposal returns to the proposer for reconsideration."
+            ? "Veto votes can change until the deadline. The final tally decides whether the proposal returns for reconsideration."
             : "This veto window has ended."}
         </p>
       </Surface>

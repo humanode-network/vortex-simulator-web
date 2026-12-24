@@ -1,10 +1,9 @@
-import { Link } from "react-router";
-import { Button } from "@/components/primitives/button";
 import { Surface } from "@/components/Surface";
 import { formatDateTime } from "@/lib/dateTime";
 import { formatLoadError } from "@/lib/errorFormatting";
 import type { getProposalOrdinaryVoteGate } from "@/lib/proposalUi";
 import type { ChamberProposalPageDto } from "@/types/api";
+import { VetoReview } from "../veto/VetoReview";
 import { CitizenVetoActions } from "../veto/CitizenVetoActions";
 import { ProposalOrdinaryVoteActions } from "../shared/ProposalOrdinaryVoteActions";
 
@@ -15,7 +14,6 @@ type ProposalChamberHeaderActionsProps = {
   milestoneVoteIndex: number | null;
   onCitizenVetoVote: () => void;
   onVote: (choice: OrdinaryVoteChoice, score?: number) => void;
-  ordinaryVoteClosed: boolean;
   ordinaryVoteGate: ReturnType<typeof getProposalOrdinaryVoteGate>;
   proposal: ChamberProposalPageDto;
   scoreLabel: "CM" | "MM" | null;
@@ -36,7 +34,6 @@ export const ProposalChamberHeaderActions: React.FC<
   milestoneVoteIndex,
   onCitizenVetoVote,
   onVote,
-  ordinaryVoteClosed,
   ordinaryVoteGate,
   proposal,
   scoreLabel,
@@ -82,34 +79,7 @@ export const ProposalChamberHeaderActions: React.FC<
         submittingVeto={submittingVeto}
         onVote={onCitizenVetoVote}
       />
-      {id ? (
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Button asChild size="sm" variant="outline">
-            <Link to={`/app/proposals/${id}/citizen-veto`}>
-              Open Citizen Veto
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline">
-            <Link to={`/app/proposals/${id}/chamber-veto`}>
-              Open Chamber Veto
-            </Link>
-          </Button>
-        </div>
-      ) : null}
-      <Surface
-        variant="panelAlt"
-        radius="2xl"
-        shadow="tile"
-        className="px-5 py-4 text-sm text-muted"
-      >
-        {!vetoWindowOpen
-          ? proposal.votePassedAt
-            ? "The post-vote veto period has ended. No further votes can be cast."
-            : "Chamber voting has ended. Check the proposal timeline for the outcome."
-          : ordinaryVoteClosed
-            ? "The ordinary vote passed. Use the veto pages above during the 24h veto window. If a veto succeeds, the proposal returns to the proposer for reconsideration."
-            : "Use the Citizen Veto page for Citizen votes and the Chamber Veto page for chamber-by-chamber veto activity before the chamber vote closes."}
-      </Surface>
+      <VetoReview id={id} proposal={proposal} windowOpen={vetoWindowOpen} />
       {submitError ? (
         <Surface
           variant="panelAlt"

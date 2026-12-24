@@ -1424,6 +1424,9 @@ for (const voteKind of ["chamber", "referendum"] as const) {
       },
     };
     await installBallot(page, ballot);
+    await expect(
+      page.getByText(/Earlier veto votes still count/),
+    ).toBeVisible();
     const veto = page.getByRole("button", {
       name: "Citizen veto",
       exact: true,

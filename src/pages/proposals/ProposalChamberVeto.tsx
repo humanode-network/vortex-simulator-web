@@ -106,9 +106,8 @@ function ChamberVetoPage(props: VoteRouteProps) {
             vote to veto, keep, or abstain.
           </p>
           <p className="mt-2 text-xs text-muted">
-            If enough chambers cross their own internal veto thresholds before
-            this window ends, the proposal returns to the proposer for
-            reconsideration.
+            Veto votes can change until the deadline. If enough chambers support
+            a veto in the final tally, the proposal returns for reconsideration.
           </p>
         </Surface>
         {viewerIsProposer ? (

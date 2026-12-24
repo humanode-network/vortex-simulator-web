@@ -140,7 +140,6 @@ function ChamberPage(props: VoteRouteProps) {
           milestoneVoteIndex={chamberPage.milestoneVoteIndex}
           onCitizenVetoVote={() => handleCitizenVetoVote("veto")}
           onVote={handleVote}
-          ordinaryVoteClosed={chamberPage.ordinaryVoteClosed}
           ordinaryVoteGate={ordinaryVoteGate}
           proposal={proposal}
           scoreLabel={chamberPage.scoreLabel}
