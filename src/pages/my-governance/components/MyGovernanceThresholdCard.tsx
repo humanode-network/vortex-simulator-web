@@ -86,40 +86,42 @@ export function MyGovernanceThresholdCard({
               : "To earn Active status next era, meet both targets by era close. Each requires one third of the counted stages, rounded up separately. Stages only count if they reach their exposure period in the era they opened."}
         </GlassyTile>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { key: "era", label: "Era", value: eraActivity?.era ?? "—" },
-            {
-              key: "time",
-              label: "Time left",
-              value: (
-                <>
-                  <span>{timeLeftValue}</span>
-                  {eraEndsAt ? (
-                    <time
-                      className="block text-xs font-normal text-muted"
-                      dateTime={eraEndsAt}
-                    >
-                      Ends {formatDateTime(eraEndsAt)}
-                    </time>
-                  ) : null}
-                </>
-              ),
-            },
-            {
-              label: (
-                <HintLabel termId="governor_opportunity_exposure">
-                  Exposure period
-                </HintLabel>
-              ),
-              key: "exposure",
-              value: opportunityAccounting
+          <GlassyMetricTile
+            label={<HintLabel termId="governing_era">Era</HintLabel>}
+            value={eraActivity?.era ?? "—"}
+          />
+          <GlassyMetricTile
+            label="Time left"
+            value={
+              <>
+                <span>{timeLeftValue}</span>
+                {eraEndsAt && (
+                  <time
+                    className="block text-xs font-normal text-muted"
+                    dateTime={eraEndsAt}
+                  >
+                    Ends {formatDateTime(eraEndsAt)}
+                  </time>
+                )}
+              </>
+            }
+          />
+          <GlassyMetricTile
+            label={
+              <HintLabel termId="governor_opportunity_exposure">
+                Exposure period
+              </HintLabel>
+            }
+            value={
+              opportunityAccounting
                 ? formatExposurePeriod(opportunityAccounting.exposureSeconds)
-                : "—",
-            },
-            {
-              label: "Progress this era",
-              key: "status",
-              value: status ? (
+                : "—"
+            }
+          />
+          <GlassyMetricTile
+            label="Progress this era"
+            value={
+              status ? (
                 <HintLabel termId={status.termId}>{status.label}</HintLabel>
               ) : outsideRoster ? (
                 "No assessment"
@@ -127,21 +129,9 @@ export function MyGovernanceThresholdCard({
                 "Bootstrap exemption"
               ) : (
                 "—"
-              ),
-            },
-          ].map((tile) => (
-            <GlassyMetricTile
-              key={tile.key}
-              label={
-                typeof tile.label === "string" && tile.label === "Era" ? (
-                  <HintLabel termId="governing_era">{tile.label}</HintLabel>
-                ) : (
-                  tile.label
-                )
-              }
-              value={tile.value}
-            />
-          ))}
+              )
+            }
+          />
         </div>
         {!outsideRoster && categories.length > 0 ? (
           <div className="grid gap-3 sm:grid-cols-2">

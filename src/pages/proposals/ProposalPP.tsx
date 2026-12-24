@@ -28,7 +28,7 @@ import { useProposalPageData } from "./hooks/useProposalPageData";
 import { ProposalPageShell } from "./shared/ProposalPageShell";
 import { ProposalPoolRulesModal } from "./pool/ProposalPoolRulesModal";
 import { ProposalPoolAttentionStats } from "./pool/ProposalPoolAttentionStats";
-import { ProposalDetailsSections } from "./shared/ProposalDetailsSections";
+import { BallotDetails } from "./shared/ProposalDetailsSections";
 import { ReturnProposalToDraftAction } from "./pool/ReturnProposalToDraftAction";
 import {
   PoolVotingWindow,
@@ -37,6 +37,11 @@ import {
   hasLeftPool,
 } from "./pool/PoolVotingWindow";
 import { useTimedPoolLoader, usePoolRefresh } from "./pool/usePoolRefresh";
+
+const poolChoices = [
+  { direction: "up", tone: "accent", icon: "▲", label: "Upvote" },
+  { direction: "down", tone: "destructive", icon: "▼", label: "Downvote" },
+] as const;
 
 const lateVoteMessage = "The grace period ended before your vote was recorded.";
 
@@ -256,32 +261,20 @@ function PoolPage({
           ) : null}
           {!readOnly && !awaitingTally ? (
             <div className="flex flex-wrap items-center justify-center gap-4">
-              <VoteButton
-                size="lg"
-                tone="accent"
-                icon="▲"
-                label="Upvote"
-                requiresEligibility={false}
-                disabled={disabled || proposal.viewerVote === "up"}
-                aria-pressed={proposal.viewerVote === "up"}
-                title={
-                  votingGate.allowed ? undefined : votingGate.disabledReason
-                }
-                onClick={() => openRules("up")}
-              />
-              <VoteButton
-                size="lg"
-                tone="destructive"
-                icon="▼"
-                label="Downvote"
-                requiresEligibility={false}
-                disabled={disabled || proposal.viewerVote === "down"}
-                aria-pressed={proposal.viewerVote === "down"}
-                title={
-                  votingGate.allowed ? undefined : votingGate.disabledReason
-                }
-                onClick={() => openRules("down")}
-              />
+              {poolChoices.map(({ direction, ...button }) => (
+                <VoteButton
+                  key={direction}
+                  {...button}
+                  size="lg"
+                  requiresEligibility={false}
+                  disabled={disabled || proposal.viewerVote === direction}
+                  aria-pressed={proposal.viewerVote === direction}
+                  title={
+                    votingGate.allowed ? undefined : votingGate.disabledReason
+                  }
+                  onClick={() => openRules(direction)}
+                />
+              ))}
             </div>
           ) : null}
           {viewerIsProposer && !readOnly && !awaitingTally ? (
@@ -307,26 +300,7 @@ function PoolPage({
         </section>
       </div>
 
-      <ProposalDetailsSections
-        summary={proposal.summary}
-        stats={formationSummaryStats}
-        overview={proposal.overview}
-        executionPlan={proposal.executionPlan}
-        budgetScope={proposal.budgetScope}
-        attachments={proposal.attachments}
-        authoring={proposal.authoring}
-        showExecutionPlan={proposal.formationEligible}
-        showBudgetScope={proposal.formationEligible}
-        teamLocked={
-          proposal.formationEligible ? proposal.teamLocked : undefined
-        }
-        openSlots={
-          proposal.formationEligible ? proposal.openSlotNeeds : undefined
-        }
-        milestonesDetail={
-          proposal.formationEligible ? proposal.milestonesDetail : undefined
-        }
-      />
+      <BallotDetails proposal={proposal} stats={formationSummaryStats} />
 
       <ProposalDeliberation proposalId={id} />
 

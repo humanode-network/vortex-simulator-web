@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useReducer, useState } from "react";
 
+import { OPPORTUNITY_REFRESH_MS } from "@/lib/governorOpportunityPages";
 import { loadFeedViewer } from "@/lib/feedUrgent";
 import type { FeedScope } from "@/lib/feedScopeRouting";
 import type { GovernorOpportunityAccountingDto } from "@/types/api";
@@ -24,23 +25,14 @@ export function useFeedChamberFilters(input: {
   );
 
   useEffect(() => {
+    const needsChambers = feedScope === "chambers" || feedScope === "urgent";
+    if (!needsChambers || !address) {
+      setChamberFilters(needsChambers ? [] : null);
+      setChambersLoading(false);
+      setGovernorOpportunities(null);
+      return;
+    }
     let active = true;
-    if (feedScope !== "chambers" && feedScope !== "urgent") {
-      setChamberFilters(null);
-      setChambersLoading(false);
-      setGovernorOpportunities(null);
-      return () => {
-        active = false;
-      };
-    }
-    if (!address) {
-      setChamberFilters([]);
-      setChambersLoading(false);
-      setGovernorOpportunities(null);
-      return () => {
-        active = false;
-      };
-    }
     setChambersLoading(true);
     let pending = false;
     let refreshRequested = false;
@@ -99,7 +91,7 @@ export function useFeedChamberFilters(input: {
     };
     let timer: number | undefined;
     if (feedScope === "urgent") {
-      timer = window.setInterval(refreshVisible, 60_000);
+      timer = window.setInterval(refreshVisible, OPPORTUNITY_REFRESH_MS);
       window.addEventListener("focus", refreshVisible);
       document.addEventListener("visibilitychange", refreshVisible);
     }

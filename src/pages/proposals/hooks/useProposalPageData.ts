@@ -18,12 +18,6 @@ export function useProposalPageData<TPage>({
 }: UseProposalPageDataOptions<TPage>) {
   const [page, setPage] = useState<TPage | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [history, setHistory] = useState<{
-    id: string;
-    revision: string;
-    items: ProposalTimelineItemDto[];
-    error: string | null;
-  } | null>(null);
   const latestRequest = useRef(0);
 
   const reloadPage = useCallback(async () => {
@@ -57,6 +51,24 @@ export function useProposalPageData<TPage>({
       ? timelineRevision(page)
       : null
     : "";
+  const currentHistory = useProposalTimeline(id, revision);
+  return {
+    loadError,
+    page,
+    reloadPage,
+    setPage,
+    timeline: currentHistory?.items ?? [],
+    timelineError: currentHistory?.error ?? null,
+  };
+}
+
+export function useProposalTimeline(id?: string, revision: string | null = "") {
+  const [history, setHistory] = useState<{
+    id: string;
+    revision: string;
+    items: ProposalTimelineItemDto[];
+    error: string | null;
+  } | null>(null);
   useEffect(() => {
     if (!id || revision === null) return;
     let active = true;
@@ -78,15 +90,5 @@ export function useProposalPageData<TPage>({
       active = false;
     };
   }, [id, revision]);
-  const currentHistory =
-    history?.id === id && history?.revision === revision ? history : null;
-
-  return {
-    loadError,
-    page,
-    reloadPage,
-    setPage,
-    timeline: currentHistory?.items ?? [],
-    timelineError: currentHistory?.error ?? null,
-  };
+  return history?.id === id && history?.revision === revision ? history : null;
 }

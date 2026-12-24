@@ -12,17 +12,19 @@ import {
 } from "./feedScopeRouting";
 import { toGovernorAwareUrgentItems } from "./feedUi";
 import {
-  canAppendGovernorOpportunities,
   forecastGovernorTarget,
   governorOpportunityToFeedItem,
-  mergeGovernorOpportunityPages,
 } from "./governorOpportunityUi";
 import type {
   FeedItemDto,
   GovernorOpportunityAccountingDto,
 } from "@/types/api";
 
-const OPPORTUNITY_PAGE_SIZE = 50;
+import {
+  MAX_OPPORTUNITY_PAGE_SIZE,
+  canAppendGovernorOpportunities,
+  mergeGovernorOpportunityPages,
+} from "./governorOpportunityPages";
 
 type ViewerAccounting = GovernorOpportunityAccountingDto & { era?: string };
 type OpportunityPages = {
@@ -120,7 +122,7 @@ export async function loadFeedViewer(
       includeOpportunities
         ? {
             opportunityState: "available",
-            opportunityLimit: OPPORTUNITY_PAGE_SIZE,
+            opportunityLimit: MAX_OPPORTUNITY_PAGE_SIZE,
           }
         : undefined,
     ),

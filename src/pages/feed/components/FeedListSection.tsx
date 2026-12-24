@@ -2,51 +2,38 @@ import type { RefObject } from "react";
 
 import { GlassyRecordCard } from "@/components/GlassyRecordCard";
 import { formatDateTime } from "@/lib/dateTime";
-import {
-  feedItemKey,
-  hasFinishedRoute,
-  proposalIdFromHref,
-} from "@/lib/feedUi";
+import { feedItemKey, proposalIdFromHref } from "@/lib/feedUi";
 import {
   getFeedChamberStats,
   getFeedFormationStats,
   getFeedPoolStats,
 } from "@/lib/feedStageStats";
-import type { FeedItemDto, ProposalFinishedPageDto } from "@/types/api";
-import type { ExpandedBallot } from "@/pages/proposals/hooks/useExpandedBallot";
+import type { FeedItemDto } from "@/types/api";
+import {
+  getProposalCardPages,
+  type ProposalStageDetailPages,
+} from "@/pages/proposals/hooks/useExpandedProposalPages";
 import { FeedExpandedContent } from "./FeedExpandedContent";
 
 type FeedListSectionProps = {
-  ballot: ExpandedBallot | null;
+  detailPages: ProposalStageDetailPages;
   expandedKey: string | null;
   feedListRef: RefObject<HTMLDivElement | null>;
-  finishedPagesById: Record<string, ProposalFinishedPageDto | undefined>;
-  formationPagesById: Record<
-    string,
-    import("@/types/api").FormationProposalPageDto | undefined
-  >;
   inviteActionKey: string | null;
   onInviteAccept: (item: FeedItemDto) => void;
   onInviteDecline: (item: FeedItemDto) => void;
   onToggle: (key: string) => void;
-  poolPagesById: Record<
-    string,
-    import("@/types/api").PoolProposalPageDto | undefined
-  >;
   sortedFeed: FeedItemDto[];
 };
 
 export function FeedListSection({
-  ballot,
+  detailPages,
   expandedKey,
   feedListRef,
-  finishedPagesById,
-  formationPagesById,
   inviteActionKey,
   onInviteAccept,
   onInviteDecline,
   onToggle,
-  poolPagesById,
   sortedFeed,
 }: FeedListSectionProps) {
   return (
@@ -59,16 +46,15 @@ export function FeedListSection({
       {sortedFeed.map((item, index) => {
         const itemKey = feedItemKey(item);
         const proposalId = proposalIdFromHref(item.href) ?? item.id;
-        const finishedPage = hasFinishedRoute(item.href)
-          ? (finishedPagesById[proposalId] ?? null)
-          : null;
-        const poolPage =
-          item.stage === "pool" ? poolPagesById[proposalId] : null;
         const expanded = expandedKey === itemKey;
-        const { chamberPage, citizenVetoPage, chamberVetoPage } =
-          (expanded && ballot) || {};
-        const formationPage =
-          item.stage === "build" ? formationPagesById[proposalId] : null;
+        const {
+          finishedPage,
+          poolPage,
+          formationPage,
+          chamberPage,
+          citizenVetoPage,
+          chamberVetoPage,
+        } = getProposalCardPages(detailPages, item, proposalId, expanded);
 
         const poolStats =
           item.stage === "pool" && poolPage ? getFeedPoolStats(poolPage) : null;

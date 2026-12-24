@@ -3,7 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/app/auth/AuthContext";
 import { PageHint } from "@/components/PageHint";
 import { Button } from "@/components/primitives/button";
-import { factionIdFromHref, feedItemKey } from "@/lib/feedUi";
+import {
+  factionIdFromHref,
+  feedItemKey,
+  proposalIdFromHref,
+} from "@/lib/feedUi";
 import type { FeedScope } from "@/lib/feedScopeRouting";
 import {
   apiFactionCofounderInviteAccept,
@@ -14,7 +18,7 @@ import { FeedControls } from "./components/FeedControls";
 import { FeedListSection } from "./components/FeedListSection";
 import { FeedStatusMessages } from "./components/FeedStatusMessages";
 import { useFeedChamberFilters } from "./hooks/useFeedChamberFilters";
-import { useFeedDetailPages } from "./hooks/useFeedDetailPages";
+import { useExpandedProposalPages } from "@/pages/proposals/hooks/useExpandedProposalPages";
 import { useFeedItems } from "./hooks/useFeedItems";
 import { useFeedPageSize } from "./hooks/useFeedPageSize";
 import "./Feed.css";
@@ -76,12 +80,14 @@ const Feed: React.FC = () => {
     refreshUrgent();
     return true;
   }, [dismissItem, expandedKey, refreshUrgent]);
-  const { ballot, finishedPagesById, formationPagesById, poolPagesById } =
-    useFeedDetailPages({
-      expandedKey,
-      feedItems,
-      syncPoolStage: feedScope === "urgent" ? syncUrgentPool : undefined,
-    });
+  const expandedItem = expandedKey
+    ? feedItems?.find((entry) => feedItemKey(entry) === expandedKey)
+    : undefined;
+  const detailPages = useExpandedProposalPages(
+    expandedItem,
+    expandedItem && (proposalIdFromHref(expandedItem.href) ?? expandedItem.id),
+    feedScope === "urgent" ? syncUrgentPool : undefined,
+  );
 
   const handleInviteAction = useCallback(
     async (item: FeedItemDto, action: "accept" | "decline") => {
@@ -139,16 +145,13 @@ const Feed: React.FC = () => {
       />
 
       <FeedListSection
-        ballot={ballot}
+        detailPages={detailPages}
         expandedKey={expandedKey}
         feedListRef={feedListRef}
-        finishedPagesById={finishedPagesById}
-        formationPagesById={formationPagesById}
         inviteActionKey={inviteActionKey}
         onInviteAccept={(item) => void handleInviteAction(item, "accept")}
         onInviteDecline={(item) => void handleInviteAction(item, "decline")}
         onToggle={toggle}
-        poolPagesById={poolPagesById}
         sortedFeed={sortedFeed}
       />
 

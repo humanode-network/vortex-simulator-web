@@ -1,3 +1,4 @@
+import { getPoolStats, type PoolStatsInput } from "@/lib/ballotStats";
 import { proposalFormationSummaryStats } from "@/lib/proposalUi";
 import { hasFinishedRoute } from "@/lib/proposalRoutes";
 import { toTimestampMs } from "@/lib/dateTime";
@@ -5,7 +6,6 @@ import type {
   ChamberProposalPageDto,
   ProposalListItemDto,
   ProposalStatDto,
-  PoolProposalPageDto,
 } from "@/types/api";
 import type { ProposalStage } from "@/types/stages";
 
@@ -21,16 +21,6 @@ export type ProposalListFilterConfigField = {
   label: string;
   options: { value: string; label: string }[];
 };
-
-type PoolStatsInput = Pick<
-  PoolProposalPageDto,
-  | "activeGovernors"
-  | "attentionQuorum"
-  | "downvotes"
-  | "thresholdContext"
-  | "upvoteFloor"
-  | "upvotes"
->;
 
 type ChamberStatsInput = Pick<
   ChamberProposalPageDto,
@@ -225,37 +215,16 @@ export function getProposalListFilterConfig(
 }
 
 export function getPoolProposalListStats(poolPage: PoolStatsInput) {
-  const activeGovernors = Math.max(1, poolPage.activeGovernors);
-  const engaged = poolPage.upvotes + poolPage.downvotes;
-  const attentionPercent = Math.round((engaged / activeGovernors) * 100);
-  const attentionNeededPercent = Math.round(poolPage.attentionQuorum * 100);
-  const upvoteFloorFractionPercent = Math.round(
-    ((poolPage.thresholdContext?.quorumThreshold?.upvoteFloorFraction ?? 0.1) *
-      1000) /
-      10,
-  );
-  const upvoteFloorProgressPercent = Math.round(
-    Math.min(
-      1,
-      poolPage.upvoteFloor > 0 ? poolPage.upvotes / poolPage.upvoteFloor : 0,
-    ) * upvoteFloorFractionPercent,
-  );
+  const stats = getPoolStats(poolPage);
+  // List and detail use the server's bounded integer quorum.
   const engagedNeeded = Math.min(
-    activeGovernors,
-    Math.max(1, Math.ceil(poolPage.attentionQuorum * activeGovernors)),
+    stats.activeGovernors,
+    Math.max(1, stats.engagedNeeded),
   );
-
   return {
-    activeGovernors,
-    engaged,
-    attentionPercent,
-    attentionNeededPercent,
-    upvoteFloorFractionPercent,
-    upvoteFloorProgressPercent,
-    meetsAttention: engaged >= engagedNeeded,
-    meetsUpvoteFloor: poolPage.upvotes >= poolPage.upvoteFloor,
+    ...stats,
     engagedNeeded,
-    upvoteFloor: poolPage.upvoteFloor,
+    meetsAttention: stats.engaged >= engagedNeeded,
   };
 }
 

@@ -986,6 +986,48 @@ for (const theme of ["sky", "light", "night", "fire"] as const) {
   });
 }
 
+test("switching Feed events retries a failed result for the same proposal", async ({
+  page,
+}) => {
+  await installFixtures(page);
+  const items = ["Vote ended", "Result posted"].map((title, index) => ({
+    id: `event-${index}`,
+    title,
+    meta: "General",
+    stage: "passed",
+    summaryPill: "Passed",
+    summary: "Chamber decision",
+    href: "/app/proposals/same-policy/finished",
+    timestamp: `2026-09-0${index + 1}T00:00:00.000Z`,
+  }));
+  await page.route(/\/api\/feed(\?.*)?$/, (route) =>
+    route.fulfill({ json: { items } }),
+  );
+  const result = "/api/proposals/same-policy/finished";
+  let reads = 0;
+  await page.route(`**${result}`, (route) =>
+    ++reads === 1
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({
+          json: {
+            terminalSummary: "Voting completed",
+            stageData: [],
+            stats: [],
+          },
+        }),
+  );
+  await page.goto("/app/feed");
+  await page.getByRole("button", { name: "All activity", exact: true }).click();
+  const first = page.waitForResponse(`**${result}`);
+  await page.getByText(items[0].title, { exact: true }).click();
+  expect((await first).status()).toBe(503);
+  await page.getByText(items[1].title, { exact: true }).click();
+  await expect(
+    page.getByText("Voting completed", { exact: true }),
+  ).toBeVisible();
+  expect(reads).toBe(2);
+});
+
 test("Urgent Feed fetches each milestone’s Chamber tally for the same proposal", async ({
   page,
 }) => {

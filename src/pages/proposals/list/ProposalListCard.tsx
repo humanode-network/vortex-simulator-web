@@ -7,7 +7,6 @@ import {
   getProposalListKeyStats,
   getProposalListLoadingMessage,
   getProposalListPrimaryHref,
-  hasFinishedRoute,
 } from "@/lib/proposalListUi";
 import type { ProposalListItemDto } from "@/types/api";
 import { ProposalListCardFooter } from "./ProposalListCardFooter";
@@ -20,7 +19,10 @@ import {
   ProposalPoolSnapshot,
 } from "./ProposalListStagePanels";
 import { ProposalStageDataGrid } from "./ProposalStageDataGrid";
-import type { ProposalStageDetailPages } from "./useProposalStageDetails";
+import {
+  getProposalCardPages,
+  type ProposalStageDetailPages,
+} from "../hooks/useExpandedProposalPages";
 
 type ProposalListCardProps = {
   detailPages: ProposalStageDetailPages;
@@ -35,17 +37,14 @@ export function ProposalListCard({
   onToggle,
   proposal,
 }: ProposalListCardProps) {
-  const poolPage =
-    proposal.stage === "pool" ? detailPages.poolPagesById[proposal.id] : null;
-  const { chamberPage, citizenVetoPage, chamberVetoPage } =
-    (expanded && detailPages.ballot) || {};
-  const formationPage =
-    proposal.stage === "build"
-      ? detailPages.formationPagesById[proposal.id]
-      : null;
-  const finishedPage = hasFinishedRoute(proposal.href)
-    ? (detailPages.finishedPagesById[proposal.id] ?? null)
-    : null;
+  const {
+    finishedPage,
+    poolPage,
+    formationPage,
+    chamberPage,
+    citizenVetoPage,
+    chamberVetoPage,
+  } = getProposalCardPages(detailPages, proposal, proposal.id, expanded);
   const poolStats =
     proposal.stage === "pool" && poolPage
       ? getPoolProposalListStats(poolPage)

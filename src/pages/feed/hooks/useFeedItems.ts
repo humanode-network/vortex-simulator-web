@@ -55,12 +55,13 @@ export function useFeedItems({
   const urgentLimit = useRef(pageSize);
   const firstUrgentPage = useRef<string | null>(null);
 
-  const loadFirstUrgentPage = useCallback(
-    () =>
+  const loadUrgentPage = useCallback(
+    (limit = pageSize, continuation?: UrgentFeedContinuation) =>
       loadUrgentFeed({
         address: address ?? undefined,
         chambers: chamberFilters ?? [],
-        limit: pageSize,
+        limit,
+        continuation,
         isGovernorActive: viewerGovernorActive,
         governorOpportunities,
       }),
@@ -82,7 +83,7 @@ export function useFeedItems({
       return;
     const request = ++generation.current;
     try {
-      const urgent = await loadFirstUrgentPage();
+      const urgent = await loadUrgentPage();
       if (request !== generation.current) return;
       const snapshot = JSON.stringify(urgent);
       // Preserve pages loaded by the viewer if the head has not changed.
@@ -131,7 +132,7 @@ export function useFeedItems({
       try {
         if (!current()) return;
         if (feedScope === "urgent") {
-          const urgent = await loadFirstUrgentPage();
+          const urgent = await loadUrgentPage();
           if (!current()) return;
           firstUrgentPage.current = JSON.stringify(urgent);
           setFeedItems(urgent.items);
@@ -167,7 +168,7 @@ export function useFeedItems({
     chambersLoading,
     chamberFilters,
     feedScope,
-    loadFirstUrgentPage,
+    loadUrgentPage,
     onLoadError,
     pageSize,
   ]);
@@ -191,14 +192,7 @@ export function useFeedItems({
     try {
       if (feedScope === "urgent") {
         const limit = urgentLimit.current + pageSize;
-        const urgent = await loadUrgentFeed({
-          address: address ?? undefined,
-          chambers: chamberFilters ?? [],
-          limit,
-          isGovernorActive: viewerGovernorActive,
-          governorOpportunities,
-          continuation: urgentContinuation!,
-        });
+        const urgent = await loadUrgentPage(limit, urgentContinuation!);
         if (!current()) return;
         urgentLimit.current = limit;
         setFeedItems(urgent.items);
@@ -245,8 +239,7 @@ export function useFeedItems({
     chamberFilters,
     feedScope,
     urgentContinuation,
-    viewerGovernorActive,
-    governorOpportunities,
+    loadUrgentPage,
     nextCursor,
     onLoadError,
     pageSize,

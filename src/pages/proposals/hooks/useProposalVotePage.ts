@@ -8,16 +8,20 @@ import type {
   CitizenVetoProposalPageDto,
   ProposalStatusDto,
 } from "@/types/api";
-import type { VoteRouteProps } from "../shared/VoteRoute";
 import { useProposalPageData } from "./useProposalPageData";
 import { useProposalStageSync } from "./useProposalStageSync";
 
 const BALLOT_REFRESH_MS = 30_000;
 
-type BallotPage =
+export type BallotPage =
   | ChamberProposalPageDto
   | CitizenVetoProposalPageDto
   | ChamberVetoProposalPageDto;
+
+export type VoteRouteProps = {
+  id: string;
+  onWalletChangeRejected: (proposalId: string | null) => void;
+};
 
 type VoteKind = "ordinary" | "veto";
 

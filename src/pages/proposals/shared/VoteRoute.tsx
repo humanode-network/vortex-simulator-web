@@ -1,9 +1,16 @@
-import { useEffect, useState, type ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { useParams, useSearchParams } from "react-router";
 
 import { useAuth } from "@/app/auth/AuthContext";
-import { apiProposalTimeline } from "@/lib/apiClient";
-import type { ProposalTimelineItemDto } from "@/types/api";
+import { useProposalTimeline } from "../hooks/useProposalPageData";
+import { useProposalTransitionNotice } from "../hooks/useProposalStageSync";
+import {
+  useProposalVotePage,
+  type BallotPage,
+  type VoteRouteProps,
+} from "../hooks/useProposalVotePage";
+import { ProposalDeliberation } from "../ProposalDeliberation";
+import { ProposalPageLoadingState } from "./ProposalPageLoadingState";
 import { ProposalPageShell } from "./ProposalPageShell";
 import { ProposalTimelineSection } from "./ProposalTimelineSection";
 
@@ -18,22 +25,9 @@ function VoteHistory({
   stage: string;
   eventId: string | null;
 }) {
-  const [items, setItems] = useState<ProposalTimelineItemDto[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    void apiProposalTimeline(id).then(
-      (timeline) => {
-        if (active) setItems(timeline.items);
-      },
-      (error: Error) => {
-        if (active) setError(error.message);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [id]);
+  const history = useProposalTimeline(id);
+  const items = history?.items;
+  const error = history?.error ?? null;
   const snapshots = items?.filter(
     (item) =>
       item.snapshot?.fromStage === stage && (!eventId || eventId === item.id),
@@ -54,12 +48,63 @@ function VoteHistory({
   );
 }
 
-export type VoteRouteProps = {
+export type VotePageProps<T extends BallotPage> = {
   id: string;
-  onWalletChangeRejected: (proposalId: string | null) => void;
-};
+  proposal: T;
+} & Pick<
+  ReturnType<typeof useProposalVotePage<T>>,
+  | "reloadPage"
+  | "submitVote"
+  | "submitError"
+  | "submitting"
+  | "submittingVeto"
+  | "vetoWindowOpen"
+>;
 
-export function withVoteRoute(Page: ComponentType<VoteRouteProps>) {
+export function withVoteRoute<T extends BallotPage>(
+  label: string,
+  loadPage: (id: string) => Promise<T>,
+  Page: ComponentType<VotePageProps<T>>,
+) {
+  const name = label.toLowerCase();
+  const fallback = `Failed to load ${name}`;
+
+  function LiveVote(props: VoteRouteProps) {
+    const { id } = props;
+    const {
+      page,
+      timeline,
+      timelineError,
+      loadError,
+      refreshIssue,
+      ...actions
+    } = useProposalVotePage(props, loadPage, fallback);
+    const transitionNotice = useProposalTransitionNotice();
+
+    if (!page)
+      return (
+        <ProposalPageLoadingState
+          fallbackMessage={refreshIssue ?? `Loading ${name}…`}
+          loadError={loadError}
+          transitionNotice={transitionNotice}
+          unavailableFallback={`${fallback}.`}
+          unavailableLabel={`${label} unavailable`}
+        />
+      );
+
+    return (
+      <ProposalPageShell transitionNotice={transitionNotice}>
+        <Page id={id} proposal={page} {...actions} />
+        <ProposalDeliberation proposalId={id} />
+        <ProposalTimelineSection
+          error={timelineError}
+          items={timeline}
+          proposalId={id}
+        />
+      </ProposalPageShell>
+    );
+  }
+
   return function VoteRoute() {
     const { id } = useParams();
     const [params] = useSearchParams();
@@ -83,7 +128,7 @@ export function withVoteRoute(Page: ComponentType<VoteRouteProps>) {
             The connected wallet changed. Your vote was not recorded.
           </p>
         )}
-        <Page
+        <LiveVote
           key={`${id}:${address}`}
           id={id}
           onWalletChangeRejected={setRejectedFor}

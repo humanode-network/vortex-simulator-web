@@ -1,6 +1,10 @@
 import { expect, test } from "@rstest/core";
 import { networkShareSchema } from "../../src/lib/api/networkShare";
 import { formatDateTime } from "../../src/lib/dateTime";
+import {
+  canAppendGovernorOpportunities,
+  mergeGovernorOpportunityPages,
+} from "../../src/lib/governorOpportunityPages";
 
 import {
   formatDayHourMinute,
@@ -23,7 +27,6 @@ import {
   isGovernorOpportunityStage,
   isGovernorOpportunityState,
   isOutstandingGovernorOpportunity,
-  mergeGovernorOpportunityPages,
 } from "../../src/lib/governorOpportunityUi";
 
 test("getRequirementProgress formats capped tier requirement progress", () => {
@@ -244,50 +247,6 @@ test("fair opportunity copy distinguishes exposure, completion, and exclusions",
   ).toContain("unrestricted exposure");
 });
 
-test("opportunity page merging preserves order and removes retry duplicates", () => {
-  const item = {
-    occurrenceId: "proposal:pool:opened",
-    proposalId: "proposal",
-    proposalTitle: "Proposal",
-    chamberId: "general",
-    chamberTitle: "General",
-    proposalStage: "pool" as const,
-    stage: "pool" as const,
-    state: "available" as const,
-    accountable: true,
-    canBecomeAccountable: true,
-    participated: false,
-    openedAt: "2026-08-25T00:00:00.000Z",
-    accountableAt: "2026-08-26T00:00:00.000Z",
-    closedAt: null,
-    exclusionReason: null,
-  };
-  const summary = { raw: 1, accountable: 1, completed: 0, required: 1 };
-  const current = {
-    exposureSeconds: 86_400,
-    activeGovernorReason: "not_evaluated_yet" as const,
-    pool: summary,
-    chamber: summary,
-    items: [item],
-    page: { offset: 0, limit: 20, total: 2, stage: null, state: null },
-  };
-  const fresh = {
-    ...current,
-    items: [
-      item,
-      {
-        ...item,
-        occurrenceId: "proposal:vote:opened",
-        stage: "vote" as const,
-      },
-    ],
-    page: { ...current.page, offset: 1 },
-  };
-
-  expect(mergeGovernorOpportunityPages(current, fresh).items).toHaveLength(2);
-  expect(mergeGovernorOpportunityPages(current, fresh).page.offset).toBe(1);
-});
-
 test("early participation is recorded without claiming completion", () => {
   const copy = getGovernorOpportunityStateCopy({
     occurrenceId: "proposal-early:pool:2026-08-01",
@@ -400,6 +359,57 @@ const openPool = {
 
 const target = { raw: 2, accountable: 2, completed: 1, required: 1 };
 const targets = { pool: target, chamber: { ...target, completed: 0 } };
+
+function opportunityPages() {
+  const current = {
+    ...targets,
+    exposureSeconds: 86_400,
+    activeGovernorReason: "not_evaluated_yet" as const,
+    snapshotId: "initial",
+    items: [openPool],
+    page: { offset: 0, limit: 1, total: 2, stage: null, state: null },
+  };
+  const fresh = {
+    ...current,
+    items: [
+      {
+        ...openPool,
+        occurrenceId: "policy:vote:opened",
+        stage: "vote" as const,
+      },
+    ],
+    page: { ...current.page, offset: 1 },
+  };
+  return { current, fresh };
+}
+
+test("opportunity pages can only advance an unchanged ledger without overlap", () => {
+  const { current, fresh } = opportunityPages();
+  expect(canAppendGovernorOpportunities(current, fresh)).toBe(true);
+  for (const change of [
+    { snapshotId: "changed" },
+    { items: current.items },
+    { items: [] },
+    { page: { ...fresh.page, state: "available" as const } },
+    { page: { ...fresh.page, stage: "pool" as const } },
+    { page: { ...fresh.page, offset: 2 } },
+    { page: { ...fresh.page, total: 3 } },
+  ]) {
+    expect(
+      canAppendGovernorOpportunities(current, { ...fresh, ...change }),
+    ).toBe(false);
+  }
+});
+
+test("opportunity page merging preserves order and removes retry duplicates", () => {
+  const { current, fresh } = opportunityPages();
+  const merged = mergeGovernorOpportunityPages(current, {
+    ...fresh,
+    items: [...current.items, ...fresh.items],
+  });
+  expect(merged.items).toEqual([...current.items, ...fresh.items]);
+  expect(merged.page.offset).toBe(1);
+});
 
 test("a satisfied category remains optional while the other can still need votes", () => {
   expect(getGovernorOpportunityStateCopy(openPool, targets).label).toBe(

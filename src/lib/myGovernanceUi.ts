@@ -84,45 +84,34 @@ export const getRequirementProgress = (
   };
 };
 
-export const governingStatusForProgress = (
+const GOVERNING_STATUS_TERMS: Record<GoverningStatus, string> = {
+  Ahead: "governing_status_ahead",
+  Stable: "governing_status_stable",
+  "Falling behind": "governing_status_falling_behind",
+  "At risk": "governing_status_at_risk",
+  "Losing status": "governing_status_losing_status",
+};
+
+export const governingStatusTermId = (label: GoverningStatus) =>
+  GOVERNING_STATUS_TERMS[label];
+
+function governingStatus(completed: number, required: number): GoverningStatus {
+  if (required <= 0) return "Stable";
+  if (completed >= required + 1) return "Ahead";
+  if (completed >= required) return "Stable";
+  const ratio = completed / required;
+  if (ratio >= 0.75) return "Falling behind";
+  if (ratio >= 0.55) return "At risk";
+  return "Losing status";
+}
+
+export function governingStatusForProgress(
   completed: number,
   required: number,
-): { label: GoverningStatus; termId: string } => {
-  if (required <= 0) {
-    return { label: "Stable", termId: "governing_status_stable" };
-  }
-
-  if (completed >= required + 1) {
-    return { label: "Ahead", termId: "governing_status_ahead" };
-  }
-
-  if (completed >= required) {
-    return { label: "Stable", termId: "governing_status_stable" };
-  }
-
-  const ratio = completed / required;
-  if (ratio >= 0.75) {
-    return {
-      label: "Falling behind",
-      termId: "governing_status_falling_behind",
-    };
-  }
-  if (ratio >= 0.55) {
-    return { label: "At risk", termId: "governing_status_at_risk" };
-  }
-  return {
-    label: "Losing status",
-    termId: "governing_status_losing_status",
-  };
-};
-
-export const governingStatusTermId = (label: GoverningStatus): string => {
-  if (label === "Ahead") return "governing_status_ahead";
-  if (label === "Stable") return "governing_status_stable";
-  if (label === "Falling behind") return "governing_status_falling_behind";
-  if (label === "At risk") return "governing_status_at_risk";
-  return "governing_status_losing_status";
-};
+) {
+  const label = governingStatus(completed, required);
+  return { label, termId: governingStatusTermId(label) };
+}
 
 // Each target must be met before surplus votes can contribute to "Ahead".
 export function governingStatusForCategories(

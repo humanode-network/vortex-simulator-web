@@ -9,9 +9,12 @@ import {
   apiMyGovernance,
 } from "@/lib/apiClient";
 import {
+  DEFAULT_OPPORTUNITY_PAGE_SIZE,
+  MAX_OPPORTUNITY_PAGE_SIZE,
+  OPPORTUNITY_REFRESH_MS,
   canAppendGovernorOpportunities,
   mergeGovernorOpportunityPages,
-} from "@/lib/governorOpportunityUi";
+} from "@/lib/governorOpportunityPages";
 import { toTimestampMs } from "@/lib/dateTime";
 import type {
   ChamberDto,
@@ -23,6 +26,8 @@ import type {
   GovernorOpportunityStageDto,
   GovernorOpportunityStateDto,
 } from "@/types/api";
+
+const ROLLOVER_RETRY_MS = 10_000;
 
 type DelegationGovernorMap = Record<string, ChamberGovernorDto[]>;
 
@@ -77,8 +82,8 @@ async function readGovernance(
       opportunityOffset: previous?.items.length,
       opportunityLimit: previous
         ? previous.page.limit
-        : requested > 20
-          ? Math.min(50, requested)
+        : requested > DEFAULT_OPPORTUNITY_PAGE_SIZE
+          ? Math.min(MAX_OPPORTUNITY_PAGE_SIZE, requested)
           : undefined,
     });
     await verifyViewer(fresh.viewerAddress);
@@ -204,10 +209,10 @@ export function useMyGovernancePageData() {
       const untilRollover =
         toTimestampMs(nextEraAt.current ?? "", NaN) - Date.now();
       const delay = !Number.isFinite(untilRollover)
-        ? 60_000
+        ? OPPORTUNITY_REFRESH_MS
         : untilRollover <= 0
-          ? 10_000
-          : Math.min(untilRollover, 60_000);
+          ? ROLLOVER_RETRY_MS
+          : Math.min(untilRollover, OPPORTUNITY_REFRESH_MS);
       window.clearTimeout(timer);
       timer = window.setTimeout(refresh, delay);
     };

@@ -1056,6 +1056,7 @@ export type ChamberProposalPageDto = {
       chamberTitle: string;
       eligibleVoters: number;
       quorumNeeded: number;
+      vetoNeeded: number;
       votes: { veto: number; keep: number; abstain: number };
       countsAsVetoing: boolean;
       delegation: {
@@ -1086,16 +1087,14 @@ export type ChamberProposalPageDto = {
   };
 };
 
-type VetoBallotDto = Pick<
+type VetoProposalPageDto = Pick<
   ChamberProposalPageDto,
   | "viewerAddress"
   | "occurrenceStartedAt"
   | "votePassedAt"
   | "milestoneIndex"
   | "vetoWindowClosed"
->;
-
-export type CitizenVetoProposalPageDto = VetoBallotDto & {
+> & {
   title: string;
   proposer: string;
   proposerId: string;
@@ -1112,56 +1111,13 @@ export type CitizenVetoProposalPageDto = VetoBallotDto & {
   attachments: { id: string; title: string; href?: string }[];
   stageData: ProposalStageDatumDto[];
   stats: { label: string; value: string }[];
-  attemptsUsed: number;
-  attemptsRemaining: number;
-  eligibleCitizens: number;
-  quorumNeeded: number;
-  vetoNeeded: number;
-  votes: { veto: number; keep: number };
-  viewer: {
-    eligible: boolean;
-    currentVote: "veto" | "keep" | null;
-  };
 };
 
-export type ChamberVetoProposalPageDto = VetoBallotDto & {
-  title: string;
-  proposer: string;
-  proposerId: string;
-  chamber: string;
-  voteRoute: string;
-  budget: string;
-  timeLeft: string;
-  formationEligible: boolean;
-  summary: string;
-  overview: string;
-  executionPlan: string[];
-  budgetScope: string;
-  authoring: ProposalAuthoringDetailsDto;
-  attachments: { id: string; title: string; href?: string }[];
-  stageData: ProposalStageDatumDto[];
-  stats: { label: string; value: string }[];
-  activeChambers: number;
-  chamberThreshold: number;
-  vetoingChambers: number;
-  chambers: Array<{
-    chamberId: string;
-    chamberTitle: string;
-    eligibleVoters: number;
-    quorumNeeded: number;
-    vetoNeeded: number;
-    votes: { veto: number; keep: number; abstain: number };
-    countsAsVetoing: boolean;
-    delegation: {
-      source: "snapshot" | "live";
-      snapshotCapturedAt: string | null;
-    };
-    viewer: {
-      eligible: boolean;
-      currentVote: "veto" | "keep" | "abstain" | null;
-    };
-  }>;
-};
+export type CitizenVetoProposalPageDto = VetoProposalPageDto &
+  Omit<ChamberProposalPageDto["citizenVeto"], "available">;
+
+export type ChamberVetoProposalPageDto = VetoProposalPageDto &
+  ChamberProposalPageDto["chamberVeto"];
 
 export type FormationProposalPageDto = {
   title: string;

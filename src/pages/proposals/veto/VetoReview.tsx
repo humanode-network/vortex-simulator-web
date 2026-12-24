@@ -1,10 +1,11 @@
+import { getProposalHrefForStage } from "@/lib/proposalListUi";
 import { Link } from "react-router";
 import { Button } from "@/components/primitives/button";
 import { Surface } from "@/components/Surface";
 import type { ChamberProposalPageDto } from "@/types/api";
 
 type VetoReviewProps = {
-  id: string | undefined;
+  id: string;
   proposal: Pick<ChamberProposalPageDto, "votePassedAt" | "voteKind">;
   windowOpen: boolean;
 };
@@ -14,20 +15,18 @@ export function VetoReview({ id, proposal, windowOpen }: VetoReviewProps) {
     proposal.voteKind === "referendum" ? "Referendum" : "Chamber";
   return (
     <>
-      {id ? (
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Button asChild size="sm" variant="outline">
-            <Link to={`/app/proposals/${id}/citizen-veto`}>
-              Open Citizen Veto
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline">
-            <Link to={`/app/proposals/${id}/chamber-veto`}>
-              Open Chamber Veto
-            </Link>
-          </Button>
-        </div>
-      ) : null}
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <Button asChild size="sm" variant="outline">
+          <Link to={getProposalHrefForStage(id, "citizen_veto")}>
+            Open Citizen Veto
+          </Link>
+        </Button>
+        <Button asChild size="sm" variant="outline">
+          <Link to={getProposalHrefForStage(id, "chamber_veto")}>
+            Open Chamber Veto
+          </Link>
+        </Button>
+      </div>
       <Surface
         variant="panelAlt"
         radius="2xl"

@@ -1,24 +1,21 @@
+import type { ChamberVetoProposalPageDto } from "@/types/api";
 import { SectionHeader } from "@/components/SectionHeader";
-import { StatTile } from "@/components/StatTile";
+import { BallotStat, BallotStatsGrid } from "../shared/BallotStat";
 import { Surface } from "@/components/Surface";
 
-type ProposalChamberVetoStatsProps = {
-  activeChambers: number;
-  chamberThreshold: number;
-  timeLeft: string;
-  vetoingChambers: number;
-  voteCount: number;
-};
+export function ProposalChamberVetoStats({
+  proposal,
+}: {
+  proposal: ChamberVetoProposalPageDto;
+}) {
+  const voteCount = proposal.chambers.reduce(
+    (sum, chamber) =>
+      sum + chamber.votes.veto + chamber.votes.keep + chamber.votes.abstain,
+    0,
+  );
 
-export const ProposalChamberVetoStats: React.FC<
-  ProposalChamberVetoStatsProps
-> = ({
-  activeChambers,
-  chamberThreshold,
-  timeLeft,
-  vetoingChambers,
-  voteCount,
-}) => {
+  const { activeChambers, chamberThreshold, timeLeft, vetoingChambers } =
+    proposal;
   return (
     <section className="space-y-4">
       <SectionHeader>Chamber veto window</SectionHeader>
@@ -36,36 +33,15 @@ export const ProposalChamberVetoStats: React.FC<
           No chamber veto initiated yet.
         </Surface>
       ) : null}
-      <div className="grid gap-3 text-sm text-text sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile
-          label="Time left"
-          value={timeLeft}
-          variant="panel"
-          className="flex min-h-24 flex-col items-center justify-center gap-1 py-4"
-          valueClassName="text-2xl font-semibold"
-        />
-        <StatTile
-          label="Active chambers"
-          value={String(activeChambers)}
-          variant="panel"
-          className="flex min-h-24 flex-col items-center justify-center gap-1 py-4"
-          valueClassName="text-2xl font-semibold"
-        />
-        <StatTile
+      <BallotStatsGrid>
+        <BallotStat label="Time left" value={timeLeft} />
+        <BallotStat label="Active chambers" value={String(activeChambers)} />
+        <BallotStat
           label="Vetoing chambers"
           value={`${vetoingChambers} / ${chamberThreshold}`}
-          variant="panel"
-          className="flex min-h-24 flex-col items-center justify-center gap-1 py-4"
-          valueClassName="text-2xl font-semibold"
         />
-        <StatTile
-          label="Threshold"
-          value="Two-thirds"
-          variant="panel"
-          className="flex min-h-24 flex-col items-center justify-center gap-1 py-4"
-          valueClassName="text-2xl font-semibold"
-        />
-      </div>
+        <BallotStat label="Threshold" value="Two-thirds" />
+      </BallotStatsGrid>
     </section>
   );
-};
+}
