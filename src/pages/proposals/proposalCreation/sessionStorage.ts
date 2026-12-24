@@ -205,7 +205,12 @@ export function normalizeSessionDraft(parsed: unknown): ProposalDraftForm {
     title: stringValue(source.title),
     chamberId: stringValue(source.chamberId),
     ...(optionalStringValue(source.resubmitsProposalId)
-      ? { resubmitsProposalId: optionalStringValue(source.resubmitsProposalId) }
+      ? {
+          resubmitsProposalId: optionalStringValue(source.resubmitsProposalId),
+          ...(source.fundedMilestone === true
+            ? { fundedMilestone: true as const }
+            : {}),
+        }
       : {}),
     ...(optionalStringValue(source.initiativeId)
       ? { initiativeId: optionalStringValue(source.initiativeId) }

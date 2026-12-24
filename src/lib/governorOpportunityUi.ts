@@ -132,6 +132,7 @@ export function forecastGovernorTarget(
     recorded,
     required,
     remaining: Math.max(0, required - category.completed - recorded),
+    lastPendingShortfallAt: category.lastPendingShortfallAt,
   };
 }
 
@@ -141,9 +142,13 @@ function targetMet(
 ) {
   const category = item.stage === "pool" ? targets?.pool : targets?.chamber;
   if (!category) return false;
-  return item.accountable
-    ? category.completed >= category.required
-    : forecastGovernorTarget(category, 1).remaining === 0;
+  if (item.accountable) return category.completed >= category.required;
+  const forecast = forecastGovernorTarget(category, 1);
+  return (
+    forecast.remaining === 0 &&
+    (!forecast.lastPendingShortfallAt ||
+      item.accountableAt > forecast.lastPendingShortfallAt)
+  );
 }
 
 export function getGovernorOpportunityStateCopy(
@@ -231,6 +236,19 @@ export function getGovernorOpportunityStateCopy(
           ? "You have met this category’s current target. You can still vote on the proposal."
           : "If all pending stages count, your recorded votes cover the target. You can still vote.",
         tone: "ok",
+      };
+    }
+    const category = item.stage === "pool" ? targets?.pool : targets?.chamber;
+    if (
+      !item.accountable &&
+      category &&
+      forecastGovernorTarget(category, 1).remaining === 0
+    ) {
+      return {
+        label: "Vote before close",
+        detail:
+          "A later vote may never earn credit if its stage closes early. Voting here before this ballot closes can protect your Active status.",
+        tone: "warn",
       };
     }
     return {
@@ -389,7 +407,7 @@ export function governorOpportunityToFeedItem(
       : null;
   const voteType = item.stage === "pool" ? "Pool" : "Chamber";
   const detail =
-    forecast && forecast.pending > 1
+    forecast && forecast.pending > 1 && forecast.remaining > 0
       ? `If all ${forecast.pending} pending stages count, you’ll need ${forecast.remaining} more ${voteType} ${forecast.remaining === 1 ? "vote" : "votes"}. You can vote now.`
       : state.detail;
   const timing =

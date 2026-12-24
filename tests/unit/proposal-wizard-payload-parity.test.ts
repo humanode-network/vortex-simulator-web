@@ -1,6 +1,11 @@
 import { expect, test } from "@rstest/core";
 
 import { draftToApiForm } from "../../src/pages/proposals/proposalCreation/toApiForm";
+import { normalizeSessionDraft } from "../../src/pages/proposals/proposalCreation/sessionStorage";
+import {
+  proposalBudgetTotal,
+  validateWizardStep,
+} from "../../src/pages/proposals/proposalCreation/wizardModel";
 import {
   SYSTEM_ACTIONS,
   type SystemActionId,
@@ -70,6 +75,50 @@ test("Formation payload aligns positive milestone budgets", () => {
     { id: "m1", description: "Research", amount: "150" },
     { id: "m2", description: "Milestone 2", amount: "250" },
   ]);
+});
+
+test("funding validation, review and submission agree on whole HMND", () => {
+  const draft = structuredClone(DEFAULT_DRAFT);
+  const context = { draft, presetId: "project.blank", tierBlocked: false };
+  draft.timeline[1].budgetHmnd = "10";
+  for (const raw of [
+    "0.4",
+    "10.5",
+    "10.00000000000000001",
+    "0",
+    "-1",
+    "1e2",
+    "2147483640",
+  ]) {
+    draft.timeline[0].budgetHmnd = raw;
+    expect(validateWizardStep("funding", context).valid).toBe(false);
+    expect(proposalBudgetTotal(draft)).toBe(0);
+    const payload = draftToApiForm(draft);
+    expect(payload.timeline[0].budgetHmnd).toBe(raw);
+    expect(payload.budgetItems).toEqual([]);
+  }
+  draft.timeline[0].budgetHmnd = "02147483637.00";
+  expect(validateWizardStep("funding", context).valid).toBe(true);
+  expect(proposalBudgetTotal(draft)).toBe(2147483647);
+  expect(draftToApiForm(draft).budgetItems.map((item) => item.amount)).toEqual([
+    "2147483637",
+    "10",
+  ]);
+});
+
+test("only previously funded revisions preserve legacy allocations", () => {
+  const draft = structuredClone(DEFAULT_DRAFT);
+  draft.timeline[0].budgetHmnd = "99.99";
+  draft.timeline[1].budgetHmnd = "100";
+  draft.budgetItems[0].amount = "200";
+  draft.resubmitsProposalId = "origin";
+  expect(proposalBudgetTotal(draft)).toBe(0);
+  const restored = normalizeSessionDraft({ ...draft, fundedMilestone: true });
+  expect(proposalBudgetTotal(restored)).toBe(200);
+  const payload = draftToApiForm(restored);
+  expect(payload.timeline).toEqual(draft.timeline);
+  expect(payload.budgetItems).toEqual(draft.budgetItems);
+  expect(payload).not.toHaveProperty("fundedMilestone");
 });
 
 test("system payload preserves executable action metadata", () => {

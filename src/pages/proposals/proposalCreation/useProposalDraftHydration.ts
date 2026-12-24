@@ -62,6 +62,7 @@ export function useProposalDraftHydration({
         }
 
         const normalized = normalizeSessionDraft(detail.editableForm);
+        if (detail.fundedMilestone) normalized.fundedMilestone = true;
         const nextTemplateKind =
           detail.editableForm.templateId ??
           (detail.editableForm.metaGovernance ? "system" : "project");

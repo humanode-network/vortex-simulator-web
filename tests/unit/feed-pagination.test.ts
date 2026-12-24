@@ -168,6 +168,56 @@ test("urgent continuation includes later verified opportunities for inactive gov
   );
 });
 
+test("Urgent Feed checks subsequent pages for an earlier ballot even if the final forecast is covered", async () => {
+  const due = "2026-10-03T00:00:00.000Z";
+  function pendingPage(offset: number) {
+    const data = accounting(offset);
+    data.pool = {
+      raw: 2,
+      accountable: 0,
+      completed: 0,
+      required: 0,
+      pending: 2,
+      pendingCompleted: 1,
+      lastPendingShortfallAt: due,
+    };
+    data.chamber.pending = 0;
+    data.items = [
+      {
+        ...data.items[0]!,
+        accountable: false,
+        participated: offset === 0,
+        accountableAt: offset === 0 ? "2026-10-03T06:00:00.000Z" : due,
+      },
+    ];
+    data.page = { ...data.page, limit: 1, total: 2 };
+    return data;
+  }
+  await withApi(
+    (url) =>
+      url.pathname === "/api/my-governance"
+        ? {
+            opportunityAccounting: pendingPage(
+              Number(url.searchParams.get("opportunityOffset")),
+            ),
+          }
+        : { items: [] },
+    async () => {
+      const first = await loadUrgentFeed({
+        ...input,
+        governorOpportunities: pendingPage(0),
+      });
+      const last = first.hasMore
+        ? await loadUrgentFeed({ ...input, continuation: first.continuation! })
+        : first;
+      expect(last.items).toMatchObject([
+        { title: "Policy 1", summaryPill: "Vote before close" },
+      ]);
+      expect(last.hasMore).toBe(false);
+    },
+  );
+});
+
 test("the urgent feed rejects another wallet's first page and continuation", async () => {
   await withApi(
     (url) =>

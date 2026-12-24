@@ -48,6 +48,7 @@ function nextOpportunityOffset(
     (category) =>
       category.pending !== undefined &&
       category.completed >= category.required &&
+      !category.lastPendingShortfallAt &&
       forecastGovernorTarget(category).remaining === 0,
   );
   if (satisfied) return null;

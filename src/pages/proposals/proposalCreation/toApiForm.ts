@@ -1,30 +1,27 @@
 import type { ProposalDraftFormPayload } from "@/lib/apiClient";
 import type { ProposalDraftForm } from "./types";
+import { milestoneBudget } from "./milestoneBudget";
 
 export function draftToApiForm(
   draft: ProposalDraftForm,
   input?: { templateId?: "project" | "system" },
 ): ProposalDraftFormPayload {
   const formationEligible = draft.formationEligible !== false;
-  const alignedBudgetItems = formationEligible
-    ? draft.timeline
-        .map((item, idx) => {
-          const n = Number(item.budgetHmnd);
-          if (!Number.isFinite(n) || n <= 0) return null;
+  // Incomplete drafts keep the raw inputs in the timeline for later editing.
+  const alignedBudgetItems = !formationEligible
+    ? []
+    : draft.fundedMilestone
+      ? draft.budgetItems
+      : milestoneBudget(draft).amounts.map((amount, index) => {
+          const item = draft.timeline[index];
           return {
             id: item.id,
-            description:
-              item.title.trim().length > 0
-                ? item.title
-                : `Milestone ${idx + 1}`,
-            amount: String(Math.round(n)),
+            description: item.title.trim()
+              ? item.title
+              : `Milestone ${index + 1}`,
+            amount: String(amount),
           };
-        })
-        .filter(
-          (item): item is { id: string; description: string; amount: string } =>
-            Boolean(item),
-        )
-    : [];
+        });
 
   return {
     ...(input?.templateId ? { templateId: input.templateId } : {}),

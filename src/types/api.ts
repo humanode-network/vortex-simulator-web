@@ -592,6 +592,7 @@ export type GovernorOpportunitySummaryDto = {
   required: number;
   pending?: number;
   pendingCompleted?: number;
+  lastPendingShortfallAt?: string;
 };
 export type GovernorOpportunityItemDto = {
   occurrenceId: string;
@@ -864,6 +865,7 @@ export type ProposalDraftEditableFormDto = {
 
 export type ProposalDraftDetailDto = {
   id?: string;
+  fundedMilestone?: true;
   discussionId?: string;
   submittedAt?: string | null;
   submittedProposalId?: string | null;

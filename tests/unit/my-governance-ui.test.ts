@@ -494,6 +494,42 @@ test("pending stages forecast combined exposure across the entire category", () 
   expect(governingStatusForCategories([pool])?.label).toBe("Stable");
 });
 
+test("only ballots early enough to cover a pending shortfall are urgent", () => {
+  const early = { ...openPool, accountable: false };
+  const late = { ...early, accountableAt: "2026-08-26T06:00:00.000Z" };
+  const risk = {
+    ...targets,
+    pool: {
+      raw: 3,
+      accountable: 0,
+      required: 0,
+      completed: 0,
+      pending: 3,
+      pendingCompleted: 1,
+      lastPendingShortfallAt: early.accountableAt,
+    },
+  };
+  expect(isOutstandingGovernorOpportunity(early, risk)).toBe(true);
+  expect(governorOpportunityToFeedItem(early, risk)).toMatchObject({
+    actionable: true,
+    summaryPill: "Vote before close",
+    summary: expect.stringContaining("later vote"),
+  });
+  expect(isOutstandingGovernorOpportunity(late, risk)).toBe(false);
+  expect(
+    isOutstandingGovernorOpportunity(early, { ...risk, bootstrapExempt: true }),
+  ).toBe(false);
+  expect(
+    isOutstandingGovernorOpportunity(
+      { ...early, votingRestricted: true },
+      risk,
+    ),
+  ).toBe(false);
+  expect(
+    isOutstandingGovernorOpportunity({ ...early, awaitingTally: true }, risk),
+  ).toBe(false);
+});
+
 test("current restrictions and pending tallies suppress prompts without treating a ballot as missed", () => {
   const item = {
     ...openPool,

@@ -732,6 +732,66 @@ test("two pending Pools surface one potential shortfall without changing current
   await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
 });
 
+test("a later pending credit leaves an earlier Pool visible until the Governor votes", async ({
+  page,
+}) => {
+  await installFixtures(page, true, new Date("2026-08-01T23:59:00Z"));
+  let voted = false;
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), true);
+    const early = {
+      ...opportunities[0],
+      proposalTitle: "Early Pool",
+      accountable: false,
+      participated: voted,
+    };
+    const later = {
+      ...early,
+      proposalId: "later",
+      occurrenceId: "later:pool",
+      proposalTitle: "Later Pool",
+      participated: true,
+      openedAt: "2026-08-01T06:00:00.000Z",
+      accountableAt: "2026-08-02T06:00:00.000Z",
+    };
+    return route.fulfill({
+      json: {
+        ...data,
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          snapshotId: voted ? "covered" : "risk",
+          pool: {
+            raw: 2,
+            accountable: 0,
+            completed: 0,
+            required: 0,
+            pending: 2,
+            pendingCompleted: voted ? 2 : 1,
+            lastPendingShortfallAt: voted ? undefined : early.accountableAt,
+          },
+          items: [later, early],
+          page: { ...data.opportunityAccounting.page, total: 2 },
+        },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await expect(
+    page.getByText(/You could fall short if a later stage closes early/),
+  ).toBeVisible();
+  await page.getByText("Review opportunity history", { exact: true }).click();
+  await expect(
+    page.getByText("Vote before close", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(1);
+  voted = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText("Vote before close", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
+});
+
 test("Governor opportunity layout remains contained on mobile", async ({
   page,
 }) => {

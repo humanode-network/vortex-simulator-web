@@ -1592,6 +1592,9 @@ for (const kind of ["citizen", "chamber"] as const) {
     let closed = false;
     let choice = "keep";
     let timeLeft = "1h 00m";
+    let holdDetail = false;
+    const reading = holdResponse();
+    const detail = holdResponse();
     const opened = () =>
       milestone === 1
         ? chamberPage.occurrenceStartedAt
@@ -1609,47 +1612,59 @@ for (const kind of ["citizen", "chamber"] as const) {
         },
       }),
     );
-    await page.route(`**/api/proposals/${proposalId}/${kind}-veto`, (route) => {
-      const viewer = {
-        eligible: true,
-        currentVote: fixture.viewer === other ? choice : null,
-      };
-      return route.fulfill({
-        json: {
-          ...poolPage,
-          voteRoute,
-          title: `Milestone M${milestone}`,
-          votePassedAt: null,
-          vetoWindowClosed: closed,
-          timeLeft: closed ? "Ended" : timeLeft,
-          viewerAddress: fixture.viewer,
-          occurrenceStartedAt: opened(),
-          milestoneIndex: milestone,
-          viewer,
-          eligibleCitizens: 4,
-          vetoNeeded: 2,
-          quorumNeeded: 1,
-          votes: { veto: 0, keep: 1 },
-          attemptsUsed: 0,
-          attemptsRemaining: 2,
-          activeChambers: 1,
-          chamberThreshold: 1,
-          vetoingChambers: 0,
-          chambers: [
-            {
-              chamberId: "general",
-              chamberTitle: "General",
-              eligibleVoters: 4,
-              quorumNeeded: 1,
-              vetoNeeded: 1,
-              votes: { veto: 0, keep: 1, abstain: 0 },
-              delegation: { source: "snapshot", snapshotCapturedAt: opened() },
-              viewer,
-            },
-          ],
-        },
-      });
-    });
+    await page.route(
+      `**/api/proposals/${proposalId}/${kind}-veto`,
+      async (route) => {
+        const viewer = {
+          eligible: true,
+          currentVote: fixture.viewer === other ? choice : null,
+        };
+        const currentTime = timeLeft;
+        if (holdDetail) {
+          holdDetail = false;
+          reading.release();
+          await detail.pending;
+        }
+        return route.fulfill({
+          json: {
+            ...poolPage,
+            voteRoute,
+            title: `Milestone M${milestone}`,
+            votePassedAt: null,
+            vetoWindowClosed: closed,
+            timeLeft: closed ? "Ended" : currentTime,
+            viewerAddress: fixture.viewer,
+            occurrenceStartedAt: opened(),
+            milestoneIndex: milestone,
+            viewer,
+            eligibleCitizens: 4,
+            vetoNeeded: 2,
+            quorumNeeded: 1,
+            votes: { veto: 0, keep: 1 },
+            attemptsUsed: 0,
+            attemptsRemaining: 2,
+            activeChambers: 1,
+            chamberThreshold: 1,
+            vetoingChambers: 0,
+            chambers: [
+              {
+                chamberId: "general",
+                chamberTitle: "General",
+                eligibleVoters: 4,
+                quorumNeeded: 1,
+                vetoNeeded: 1,
+                votes: { veto: 0, keep: 1, abstain: 0 },
+                delegation: {
+                  source: "snapshot",
+                  snapshotCapturedAt: opened(),
+                },
+                viewer,
+              },
+            ],
+          },
+        });
+      },
+    );
     await page.goto(`/app/proposals/${proposalId}/${kind}-veto`);
     const veto = page.getByRole("button", { name: "Veto", exact: true });
     await expect(page.getByRole("button", { name: "Keep cast" })).toBeVisible();
@@ -1670,6 +1685,23 @@ for (const kind of ["citizen", "chamber"] as const) {
     await page.clock.fastForward(36_000);
     await expect(page.getByRole("button", { name: "Keep cast" })).toBeVisible();
     await expect(page.getByText("4m", { exact: true }).first()).toBeVisible();
+    // A detail read that started before focus still contains Keep. Once
+    // that request finishes the page must fetch the newer recast immediately.
+    holdDetail = true;
+    await page.clock.fastForward(36_000);
+    await reading.pending;
+    choice = "veto";
+    timeLeft = "3m";
+    const status = page.waitForResponse(
+      `**/api/proposals/${proposalId}/status`,
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await (await status).finished();
+    await page.clock.fastForward(8000);
+    detail.release();
+    await expect(page.getByRole("button", { name: "Veto cast" })).toBeVisible();
+    await expect(page.getByText("3m", { exact: true }).first()).toBeVisible();
+    choice = "keep";
     fixture.viewer = second;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(

@@ -1,6 +1,7 @@
 import type React from "react";
 import { Input } from "@/components/primitives/input";
 import { Label } from "@/components/primitives/label";
+import { MAX_FORMATION_BUDGET } from "../milestoneBudget";
 import type { ProposalDraftForm } from "../types";
 
 export function BudgetStep(props: {
@@ -27,9 +28,11 @@ export function BudgetStep(props: {
         <div>
           <p className="text-sm font-semibold text-text">How much</p>
           <p className="text-xs text-muted">
-            {alignedToMilestones
-              ? "Budget is aligned per milestone. Edit the HMND amount for each milestone."
-              : "Detailed budget items (required to submit)."}
+            {draft.fundedMilestone
+              ? "The approved amounts stay fixed during reconsideration. The total reflects whole HMND released per milestone."
+              : alignedToMilestones
+                ? "Enter a positive whole number of HMND for each milestone."
+                : "Detailed budget items (required to submit)."}
           </p>
         </div>
         {alignedToMilestones ? (
@@ -61,11 +64,18 @@ export function BudgetStep(props: {
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted">Budget (HMND)</Label>
+                    <Label
+                      htmlFor={`timeline-budget-${idx}`}
+                      className="text-xs text-muted"
+                    >
+                      Budget (HMND)
+                    </Label>
                     <Input
                       id={`timeline-budget-${idx}`}
                       type="number"
-                      min={0}
+                      min={1}
+                      max={MAX_FORMATION_BUDGET}
+                      readOnly={draft.fundedMilestone}
                       step={1}
                       value={item.budgetHmnd ?? ""}
                       onChange={(e) =>
@@ -135,14 +145,14 @@ export function BudgetStep(props: {
       <div className="proposal-wizard__total">
         <p className="text-sm font-semibold text-text">Total</p>
         <p className="text-lg font-semibold text-text">
-          {budgetTotal.toLocaleString()} HMND
+          {budgetValid ? `${budgetTotal.toLocaleString()} HMND` : "Incomplete"}
         </p>
       </div>
 
       {attemptedNext && !budgetValid ? (
         <p className="text-xs text-destructive">
           {alignedToMilestones
-            ? "Set a positive HMND budget for each milestone."
+            ? `Enter positive whole HMND amounts totalling at most ${MAX_FORMATION_BUDGET.toLocaleString()} HMND.`
             : "Add at least one budget line item with a positive amount."}
         </p>
       ) : null}

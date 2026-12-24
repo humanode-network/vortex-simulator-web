@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth, useVerifyViewer } from "@/app/auth/AuthContext";
 import { getApiErrorPayload, type ApiError } from "@/lib/apiClient";
@@ -68,42 +68,55 @@ export function useProposalVotePage<T extends BallotPage>(
   const [submittingKind, setSubmittingKind] = useState<VoteKind | null>(null);
   const [refreshIssue, setRefreshIssue] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshRequested, setRefreshRequested] = useState(false);
   const busy = useRef(false);
 
   // A failed read after a successful command must never look like a failed
   // vote or expose the previous choice as current. Retry only the read.
-  const refreshBallot = async (saved = false) => {
-    setRefreshing(true);
-    try {
-      if (await data.reloadPage()) setRefreshIssue(null);
-    } catch {
-      setRefreshIssue(
-        (prior) =>
-          prior ??
-          (saved
-            ? "Your vote was recorded. Retrying the ballot refresh…"
-            : "Voting changed. Retrying the ballot refresh…"),
-      );
-    } finally {
-      setRefreshing(false);
-    }
-  };
+  const { reloadPage } = data;
+  const refreshBallot = useCallback(
+    async (saved = false) => {
+      setRefreshing(true);
+      try {
+        if (await reloadPage()) setRefreshIssue(null);
+      } catch {
+        setRefreshIssue(
+          (prior) =>
+            prior ??
+            (saved
+              ? "Your vote was recorded. Retrying the ballot refresh…"
+              : "Voting changed. Retrying the ballot refresh…"),
+        );
+      } finally {
+        setRefreshing(false);
+      }
+    },
+    [reloadPage],
+  );
+
+  // A read already in flight can predate a recast in another tab. Coalesce
+  // focus events and fetch again once that read or a local vote completes.
+  useEffect(() => {
+    if (!refreshRequested || !data.page || refreshing || submittingKind) return;
+    setRefreshRequested(false);
+    void refreshBallot();
+  }, [refreshRequested, data.page, refreshing, submittingKind, refreshBallot]);
 
   const syncProposalStage = useProposalStageSync(id, {
     onSameStage(status, refocused) {
-      if (busy.current || !data.page) return;
+      if (refocused) {
+        setRefreshRequested(true);
+        return;
+      }
+      if (busy.current || refreshing || !data.page) return;
       // Status tracks the stage, not other tabs' recasts or time remaining.
       // Refresh those details on return and periodically while visible.
       if (
         refreshIssue ||
-        refocused ||
         performance.now() - lastRead.current >= BALLOT_REFRESH_MS ||
         ballotChanged(data.page, status)
       ) {
-        busy.current = true;
-        void refreshBallot().finally(() => {
-          busy.current = false;
-        });
+        setRefreshRequested(true);
       }
     },
   });
@@ -112,7 +125,14 @@ export function useProposalVotePage<T extends BallotPage>(
     kind: VoteKind,
     send: (identity: BallotIdentity) => Promise<unknown>,
   ) => {
-    if (busy.current || refreshIssue || !data.page?.occurrenceStartedAt) return;
+    if (
+      busy.current ||
+      refreshing ||
+      refreshRequested ||
+      refreshIssue ||
+      !data.page?.occurrenceStartedAt
+    )
+      return;
     busy.current = true;
     setSubmittingKind(kind);
     setSubmitError(null);
@@ -151,7 +171,7 @@ export function useProposalVotePage<T extends BallotPage>(
     submitVote,
     submitError,
     submittingVeto: submittingKind === "veto",
-    submitting: submittingKind !== null || refreshing,
+    submitting: submittingKind !== null || refreshing || refreshRequested,
     vetoWindowOpen: Boolean(
       data.page?.occurrenceStartedAt &&
         !data.page.vetoWindowClosed &&

@@ -48,6 +48,7 @@ export function ProjectEssentialsStep({
             <Label htmlFor="chamber">Chamber</Label>
             <Select
               id="chamber"
+              disabled={draft.fundedMilestone}
               value={draft.chamberId}
               onChange={(event) =>
                 setDraft((previous) => ({

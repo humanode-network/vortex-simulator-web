@@ -188,6 +188,7 @@ export function IntentStep({
             <Label htmlFor="proposal-kind">Kind</Label>
             <Select
               id="proposal-kind"
+              disabled={draft.fundedMilestone}
               value={kindChosen ? templateId : ""}
               onChange={(event) => {
                 const next = event.target.value as "project" | "system";
@@ -214,7 +215,7 @@ export function IntentStep({
             <Select
               id="proposal-type"
               value={typeChosen ? draft.proposalType : ""}
-              disabled={!kindChosen}
+              disabled={draft.fundedMilestone || !kindChosen}
               onChange={(event) => {
                 const nextType = event.target
                   .value as ProposalDraftForm["proposalType"];
@@ -265,7 +266,9 @@ export function IntentStep({
             <Select
               id="proposal-formation-mode"
               value={typeChosen ? selectedMode : ""}
-              disabled={!typeChosen || formationModes.size < 2}
+              disabled={
+                draft.fundedMilestone || !typeChosen || formationModes.size < 2
+              }
               onChange={(event) => {
                 const mode = event.target.value as "formation" | "policy";
                 setDraft((previous) => ({
@@ -302,7 +305,7 @@ export function IntentStep({
                 ? presetId
                 : ""
             }
-            disabled={!kindChosen || !typeChosen}
+            disabled={draft.fundedMilestone || !kindChosen || !typeChosen}
             onChange={(event) => onPresetChange(event.target.value)}
           >
             {!kindChosen || !typeChosen ? (

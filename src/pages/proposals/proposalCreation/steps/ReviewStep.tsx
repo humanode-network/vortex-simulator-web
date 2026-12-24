@@ -13,6 +13,7 @@ import type { ChamberDto } from "@/types/api";
 
 import { newId } from "../ids";
 import { EditableLinkList } from "../EditableLinkList";
+import { milestoneBudget } from "../milestoneBudget";
 import { getSystemActionMeta } from "../templates/systemActions";
 import type { LinkItem, ProposalDraftForm } from "../types";
 import { WizardFieldSection } from "../WizardFieldSection";
@@ -99,6 +100,7 @@ export function ReviewStep(props: {
     textareaClassName,
   } = props;
   const hasFormation = formationEligible !== false;
+  const { amounts } = milestoneBudget(draft);
   const systemActionMeta = draft.metaGovernance?.action
     ? getSystemActionMeta(draft.metaGovernance.action)
     : null;
@@ -293,7 +295,9 @@ export function ReviewStep(props: {
             >
               <dl className="proposal-wizard__review-facts">
                 <ReviewFact label="Total budget">
-                  {budgetTotal.toLocaleString()} HMND
+                  {budgetTotal > 0
+                    ? `${budgetTotal.toLocaleString()} HMND`
+                    : "Complete the milestone budgets in Funding."}
                 </ReviewFact>
                 <ReviewFact label="Team slots">
                   1 / {1 + draft.openSlotNeeds.length}
@@ -313,9 +317,14 @@ export function ReviewStep(props: {
                         {milestone.title.trim() || `Milestone ${index + 1}`}
                       </strong>
                       <small>
-                        {Number(milestone.budgetHmnd) > 0
-                          ? `${Number(milestone.budgetHmnd).toLocaleString()} HMND`
-                          : "No budget set"}
+                        {amounts[index] !== undefined
+                          ? `${amounts[index].toLocaleString()} HMND`
+                          : "Budget incomplete"}
+                        {draft.fundedMilestone &&
+                        amounts[index] !== undefined &&
+                        Number(milestone.budgetHmnd) !== amounts[index]
+                          ? ` (original schedule ${milestone.budgetHmnd} HMND)`
+                          : null}
                       </small>
                     </li>
                   ))}
