@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
 
 import { Modal } from "@/components/Modal";
@@ -11,12 +11,14 @@ import { useIsCurrentProposalLocation } from "../hooks/useProposalStageSync";
 type ReturnProposalToDraftActionProps = {
   proposalId: string;
   closed: boolean;
+  returningToDraft: RefObject<boolean>;
   onStageChanged: () => Promise<boolean>;
 };
 
 export function ReturnProposalToDraftAction({
   proposalId,
   closed,
+  returningToDraft,
   onStageChanged,
 }: ReturnProposalToDraftActionProps) {
   const navigate = useNavigate();
@@ -38,7 +40,8 @@ export function ReturnProposalToDraftAction({
   };
 
   const submit = async () => {
-    if (closed || submitting) return;
+    if (closed || returningToDraft.current) return;
+    returningToDraft.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -48,6 +51,7 @@ export function ReturnProposalToDraftAction({
       });
       if (isCurrent()) navigate(result.draftRoute);
     } catch (cause) {
+      returningToDraft.current = false;
       if (!isCurrent()) return;
       const code = getApiErrorPayload(cause)?.error?.code;
       if (code === "pool_grace_ended") {

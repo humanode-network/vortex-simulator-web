@@ -828,6 +828,47 @@ async function installSecondPageFeed(
   await page.goto("/app/feed");
 }
 
+test("Urgent Feed polls invitations even when the viewer and ledger stay unchanged", async ({
+  page,
+}) => {
+  await installFixtures(page, false, new Date("2026-09-10T00:00:00.000Z"));
+  let invited = false;
+  await page.route(/\/api\/feed(\?.*)?$/, (route) => {
+    const stage = new URL(route.request().url()).searchParams.get("stage");
+    const items =
+      invited && stage === "faction"
+        ? [
+            {
+              id: "faction_invite_42",
+              stage: "faction",
+              title: "Cofounder invitation",
+              meta: "Test faction",
+              summaryPill: "Cofounder invitation",
+              summary: "J invited you to become cofounder.",
+              actionable: true,
+              href: "/app/factions/example",
+              timestamp: "2026-09-10T00:00:00.000Z",
+            },
+          ]
+        : [];
+    return route.fulfill({ json: { items } });
+  });
+  await page.goto("/app/feed");
+  const empty = page.getByText("No feed activity yet.");
+  const invitation = page
+    .getByText("Cofounder invitation", { exact: true })
+    .first();
+  await expect(empty).toBeVisible();
+  invited = true;
+  await page.clock.fastForward(61_000);
+  await expect(invitation).toBeVisible();
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(1);
+  invited = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(empty).toBeVisible();
+  await expect(invitation).toHaveCount(0);
+});
+
 test("Urgent Feed retries a failed second page with the same snapshot", async ({
   page,
 }) => {

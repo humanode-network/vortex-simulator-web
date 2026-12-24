@@ -3,22 +3,23 @@ import { useParams } from "react-router";
 
 import { ProposalPageHeader } from "@/components/ProposalPageHeader";
 import { SectionHeader } from "@/components/SectionHeader";
-import { apiProposalReferendumPage, apiReferendumVote } from "@/lib/apiClient";
+import {
+  apiCitizenVetoVote,
+  apiProposalReferendumPage,
+  apiReferendumVote,
+  getApiErrorPayload,
+} from "@/lib/apiClient";
 import {
   getProposalOrdinaryVoteGate,
   proposalFormationSummaryStats,
   viewerIsProposalAuthor,
 } from "@/lib/proposalUi";
-import {
-  useProposalStageSync,
-  useProposalTransitionNotice,
-} from "./hooks/useProposalStageSync";
+import { useProposalTransitionNotice } from "./hooks/useProposalStageSync";
 import { useAuth } from "@/app/auth/AuthContext";
-import { apiCitizenVetoVote } from "@/lib/apiClient";
 import { ProposalDeliberation } from "./ProposalDeliberation";
 import { ProposalPageLoadingState } from "./shared/ProposalPageLoadingState";
 import { ProposalTimelineSection } from "./shared/ProposalTimelineSection";
-import { useProposalPageData } from "./hooks/useProposalPageData";
+import { useProposalVotePage } from "./hooks/useProposalVotePage";
 import { ProposalPageShell } from "./shared/ProposalPageShell";
 import { ProposalVoteStatsGrid } from "./shared/ProposalVoteStatsGrid";
 import { ProposalReferendumHeaderActions } from "./referendum/ProposalReferendumHeaderActions";
@@ -26,6 +27,27 @@ import { ProposalDetailsSections } from "./shared/ProposalDetailsSections";
 
 const ProposalReferendum: React.FC = () => {
   const { id } = useParams();
+  const { address } = useAuth();
+  const [rejectedFor, setRejectedFor] = useState<string | null>(null);
+  return (
+    <ReferendumPage
+      key={`${id}:${address}`}
+      id={id}
+      walletChanged={rejectedFor === id}
+      onWalletChangeRejected={setRejectedFor}
+    />
+  );
+};
+
+function ReferendumPage({
+  id,
+  walletChanged,
+  onWalletChangeRejected,
+}: {
+  id?: string;
+  walletChanged: boolean;
+  onWalletChangeRejected: (proposalId: string | null) => void;
+}) {
   const auth = useAuth();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -35,12 +57,14 @@ const ProposalReferendum: React.FC = () => {
     reloadPage: loadPage,
     timeline,
     timelineError,
-  } = useProposalPageData({
+    syncProposalStage,
+    stale,
+    refreshBallot,
+  } = useProposalVotePage(
     id,
-    loadPage: apiProposalReferendumPage,
-    pageErrorFallback: "Failed to load referendum",
-  });
-  const syncProposalStage = useProposalStageSync(id);
+    apiProposalReferendumPage,
+    "Failed to load referendum",
+  );
   const transitionNotice = useProposalTransitionNotice();
 
   if (!proposal) {
@@ -88,20 +112,28 @@ const ProposalReferendum: React.FC = () => {
         chamber_veto: `/app/proposals/${id}/chamber-veto`,
       }
     : undefined;
-  const vetoWindowOpen = proposal.timeLeft !== "Ended";
+  const vetoWindowOpen = proposal.timeLeft !== "Ended" && !stale;
   const ordinaryVoteGate = getProposalOrdinaryVoteGate({
+    auth,
     submitting,
     viewerIsProposer,
+    votingClosed:
+      proposal.ordinaryVoteClosed ||
+      Boolean(proposal.votePassedAt) ||
+      !vetoWindowOpen,
   });
 
   const handleVote = async (choice: "yes" | "no" | "abstain") => {
-    if (!id || submitting || viewerIsProposer) return;
+    if (!id || ordinaryVoteGate.disabled) return;
     setSubmitting(true);
     setSubmitError(null);
+    onWalletChangeRejected(null);
     try {
       const result = await apiReferendumVote({
         proposalId: id,
         choice,
+        expectedActorAddress: auth.address ?? undefined,
+        expectedOccurrenceStartedAt: proposal.occurrenceStartedAt,
       });
       if (result.systemReset) {
         window.location.assign("/app");
@@ -111,6 +143,19 @@ const ProposalReferendum: React.FC = () => {
       if (redirected) return;
       await loadPage();
     } catch (error) {
+      const code = getApiErrorPayload(error)?.error?.code;
+      if (code === "session_wallet_changed") {
+        onWalletChangeRejected(id);
+        await auth.refresh();
+        return;
+      }
+      if (
+        code === "stage_closed" ||
+        code === "vote_finalizing" ||
+        code === "stage_invalid"
+      ) {
+        await refreshBallot();
+      }
       setSubmitError((error as Error).message);
     } finally {
       setSubmitting(false);
@@ -122,6 +167,7 @@ const ProposalReferendum: React.FC = () => {
     if (
       !id ||
       submitting ||
+      !vetoWindowOpen ||
       viewerIsProposer ||
       !proposal.citizenVeto.viewer.eligible
     ) {
@@ -153,6 +199,12 @@ const ProposalReferendum: React.FC = () => {
         proposer={proposal.proposer}
         stageLinks={stageLinks}
       >
+        {walletChanged ? (
+          <p role="alert" className="text-center text-sm text-destructive">
+            The connected wallet changed. Your vote was not recorded.
+          </p>
+        ) : null}
+        {stale && <p role="status">Voting changed. Refreshing this ballot…</p>}
         <ProposalReferendumHeaderActions
           id={id}
           onCitizenVetoVote={() => handleCitizenVetoVote("veto")}
@@ -218,6 +270,6 @@ const ProposalReferendum: React.FC = () => {
       />
     </ProposalPageShell>
   );
-};
+}
 
 export default ProposalReferendum;

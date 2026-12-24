@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiProposalTimeline } from "@/lib/apiClient";
 import type { ProposalTimelineItemDto } from "@/types/api";
@@ -18,10 +18,13 @@ export function useProposalPageData<TPage>({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<ProposalTimelineItemDto[]>([]);
   const [timelineError, setTimelineError] = useState<string | null>(null);
+  const latestRequest = useRef(0);
 
   const reloadPage = useCallback(async () => {
     if (!id) return null;
+    const request = ++latestRequest.current;
     const nextPage = await loadPage(id);
+    if (request !== latestRequest.current) return null;
     setPage(nextPage);
     setLoadError(null);
     return nextPage;
@@ -61,6 +64,7 @@ export function useProposalPageData<TPage>({
     })();
     return () => {
       active = false;
+      latestRequest.current++;
     };
   }, [id, loadPage, pageErrorFallback]);
 

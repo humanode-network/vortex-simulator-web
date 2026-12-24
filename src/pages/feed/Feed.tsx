@@ -29,6 +29,7 @@ const Feed: React.FC = () => {
   const {
     chamberFilters,
     chambersLoading,
+    eventRevision,
     governorOpportunities,
     refreshUrgent,
     viewerGovernorActive,
@@ -56,6 +57,7 @@ const Feed: React.FC = () => {
     address: auth.address,
     chamberFilters,
     chambersLoading,
+    eventRevision,
     feedScope,
     governorOpportunities,
     onLoadError: setLoadError,

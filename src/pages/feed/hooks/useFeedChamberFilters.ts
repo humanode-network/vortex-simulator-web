@@ -18,6 +18,10 @@ export function useFeedChamberFilters(input: {
   const [governorOpportunities, setGovernorOpportunities] =
     useState<GovernorOpportunityAccountingDto | null>(null);
   const [revision, refreshUrgent] = useReducer((value: number) => value + 1, 0);
+  const [eventRevision, refreshEvents] = useReducer(
+    (value: number) => value + 1,
+    0,
+  );
 
   useEffect(() => {
     let active = true;
@@ -64,8 +68,12 @@ export function useFeedChamberFilters(input: {
           (!ledger ||
             ledger.snapshotId ||
             ledger.page.total <= ledger.items.length)
-        )
+        ) {
+          // Invitations and other event streams change independently of the
+          // Governor ledger. Refresh them without resetting the open list.
+          if (feedScope === "urgent") refreshEvents();
           return;
+        }
         previous = snapshot;
         setChamberFilters(viewer.chambers);
         setViewerGovernorActive(viewer.isGovernorActive);
@@ -106,6 +114,7 @@ export function useFeedChamberFilters(input: {
   return {
     chamberFilters,
     chambersLoading,
+    eventRevision,
     governorOpportunities,
     refreshUrgent,
     viewerGovernorActive,

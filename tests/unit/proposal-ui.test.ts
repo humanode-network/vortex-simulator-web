@@ -34,6 +34,7 @@ function chamberProposalFixture(
     proposerId: canonicalAddress,
     chamber: "General",
     voteKind: "chamber",
+    occurrenceStartedAt: "2026-01-01T00:00:00.000Z",
     voterLabel: "Governors",
     scoreLabel: "CM",
     scoreEnabled: true,

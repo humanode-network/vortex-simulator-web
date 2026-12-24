@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { toTimestampMs } from "@/lib/dateTime";
 import { feedItemKey } from "@/lib/feedUi";
@@ -19,6 +26,7 @@ type UseFeedItemsInput = {
   address: string | null | undefined;
   chamberFilters: string[] | null;
   chambersLoading: boolean;
+  eventRevision: number;
   feedScope: FeedScope;
   governorOpportunities: GovernorOpportunityAccountingDto | null;
   onLoadError: (message: string | null) => void;
@@ -30,6 +38,7 @@ export function useFeedItems({
   address,
   chamberFilters,
   chambersLoading,
+  eventRevision,
   feedScope,
   governorOpportunities,
   onLoadError,
@@ -44,6 +53,53 @@ export function useFeedItems({
   const generation = useRef(0);
   const pendingLoadMore = useRef(false);
   const urgentLimit = useRef(pageSize);
+  const firstUrgentPage = useRef<string | null>(null);
+
+  const loadFirstUrgentPage = useCallback(
+    () =>
+      loadUrgentFeed({
+        address: address ?? undefined,
+        chambers: chamberFilters ?? [],
+        limit: pageSize,
+        isGovernorActive: viewerGovernorActive,
+        governorOpportunities,
+      }),
+    [
+      address,
+      chamberFilters,
+      pageSize,
+      viewerGovernorActive,
+      governorOpportunities,
+    ],
+  );
+
+  const refreshEvents = useEffectEvent(async () => {
+    if (
+      feedScope !== "urgent" ||
+      !firstUrgentPage.current ||
+      pendingLoadMore.current
+    )
+      return;
+    const request = ++generation.current;
+    try {
+      const urgent = await loadFirstUrgentPage();
+      if (request !== generation.current) return;
+      const snapshot = JSON.stringify(urgent);
+      // Preserve pages loaded by the viewer if the head has not changed.
+      if (snapshot === firstUrgentPage.current) return;
+      firstUrgentPage.current = snapshot;
+      urgentLimit.current = pageSize;
+      setFeedItems(urgent.items);
+      setUrgentContinuation(urgent.continuation);
+      onLoadError(null);
+    } catch (error) {
+      if (request === generation.current) onLoadError((error as Error).message);
+    }
+  });
+
+  useEffect(() => {
+    if (eventRevision) void refreshEvents();
+  }, [eventRevision]);
 
   useEffect(() => {
     const request = ++generation.current;
@@ -54,6 +110,7 @@ export function useFeedItems({
     setNextCursor(null);
     setFeedItems(null);
     urgentLimit.current = pageSize;
+    firstUrgentPage.current = null;
     const loadFeed = async () => {
       if (feedScopeRequiresWallet(feedScope) && !address) {
         setFeedItems([]);
@@ -74,14 +131,9 @@ export function useFeedItems({
       try {
         if (!current()) return;
         if (feedScope === "urgent") {
-          const urgent = await loadUrgentFeed({
-            address: address ?? undefined,
-            chambers: chamberFilters ?? [],
-            limit: pageSize,
-            isGovernorActive: viewerGovernorActive,
-            governorOpportunities,
-          });
+          const urgent = await loadFirstUrgentPage();
           if (!current()) return;
+          firstUrgentPage.current = JSON.stringify(urgent);
           setFeedItems(urgent.items);
           setUrgentContinuation(urgent.continuation);
           onLoadError(null);
@@ -115,10 +167,9 @@ export function useFeedItems({
     chambersLoading,
     chamberFilters,
     feedScope,
-    governorOpportunities,
+    loadFirstUrgentPage,
     onLoadError,
     pageSize,
-    viewerGovernorActive,
   ]);
 
   const sortedFeed = useMemo(() => {
@@ -134,7 +185,7 @@ export function useFeedItems({
     )
       return;
     pendingLoadMore.current = true;
-    const request = generation.current;
+    const request = ++generation.current;
     const current = () => request === generation.current;
     setLoadingMore(true);
     try {
@@ -202,6 +253,9 @@ export function useFeedItems({
   ]);
 
   const dismissItem = useCallback((key: string) => {
+    generation.current++;
+    pendingLoadMore.current = false;
+    setLoadingMore(false);
     setFeedItems((curr) =>
       (curr ?? []).filter((entry) => feedItemKey(entry) !== key),
     );

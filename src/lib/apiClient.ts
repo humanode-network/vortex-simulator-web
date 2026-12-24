@@ -284,6 +284,7 @@ export async function apiChamberVote(input: {
   choice: ChamberVoteChoice;
   score?: number;
   expectedActorAddress?: string;
+  expectedOccurrenceStartedAt: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -298,6 +299,7 @@ export async function apiChamberVote(input: {
       proposalId: input.proposalId,
       choice: input.choice,
       expectedActorAddress: input.expectedActorAddress,
+      expectedOccurrenceStartedAt: input.expectedOccurrenceStartedAt,
       ...(input.choice === "yes" && typeof input.score === "number"
         ? { score: input.score }
         : {}),
@@ -597,6 +599,8 @@ export async function apiProposalReferendumPage(
 export async function apiReferendumVote(input: {
   proposalId: string;
   choice: ChamberVoteChoice;
+  expectedActorAddress?: string;
+  expectedOccurrenceStartedAt: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -608,7 +612,12 @@ export async function apiReferendumVote(input: {
 }> {
   return await apiCommand({
     type: "referendum.vote",
-    payload: { proposalId: input.proposalId, choice: input.choice },
+    payload: {
+      proposalId: input.proposalId,
+      choice: input.choice,
+      expectedActorAddress: input.expectedActorAddress,
+      expectedOccurrenceStartedAt: input.expectedOccurrenceStartedAt,
+    },
     idempotencyKey: input.idempotencyKey,
   });
 }

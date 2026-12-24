@@ -60,6 +60,7 @@ const poolPage = {
 
 const chamberPage = {
   ...poolPage,
+  occurrenceStartedAt: "2026-08-27T10:00:00.000Z",
   voteKind: "chamber",
   voterLabel: "Governors",
   scoreEnabled: false,
@@ -650,6 +651,153 @@ async function installChamberPage(page: Page, fixture: { viewer: string }) {
   return chamber;
 }
 
+async function installBallot(page: Page, ballot: ChamberProposalPageDto) {
+  const fixture = { viewer: other };
+  await installProposalFixtures(page, fixture);
+  const routeName = ballot.voteKind === "referendum" ? "referendum" : "chamber";
+  const path = `/app/proposals/${proposalId}/${routeName}`;
+  await page.route(
+    `**/api/formation/applications/team/${proposalId}`,
+    (route) => route.fulfill({ json: { isProposer: false, members: [] } }),
+  );
+  await page.route(`**/api/proposals/${proposalId}/status`, (route) =>
+    route.fulfill({
+      json: {
+        ...statusFor("pool"),
+        canonicalStage: "vote",
+        canonicalRoute: path,
+        pendingMilestoneIndex: ballot.milestoneIndex,
+        ordinaryVoteClosed: ballot.ordinaryVoteClosed,
+        votePassedAt: ballot.votePassedAt,
+        updatedAt: ballot.occurrenceStartedAt,
+      },
+    }),
+  );
+  await page.route(`**/api/proposals/${proposalId}/${routeName}`, (route) =>
+    route.fulfill({ json: { ...ballot, viewerAddress: fixture.viewer } }),
+  );
+  await page.goto(path);
+  return fixture;
+}
+
+test("the same Chamber route refreshes a new milestone and its veto window", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const ballot: ChamberProposalPageDto = {
+    ...chamberPage,
+    voteKind: "milestone",
+    scoreLabel: "MM",
+    scoreEnabled: true,
+    milestoneIndex: 1,
+  };
+  await installBallot(page, ballot);
+  const vote = page.getByRole("button", { name: "Vote yes" });
+  const score = page.getByRole("spinbutton");
+  await expect(
+    page.getByText("Milestone vote: M1", { exact: true }),
+  ).toBeVisible();
+  await score.fill("9");
+  ballot.occurrenceStartedAt = "2026-08-29T11:00:00.000Z";
+  ballot.milestoneIndex = 2;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText("Milestone vote: M2", { exact: true }),
+  ).toBeVisible();
+  await expect(score).toHaveValue("5");
+  await expect(vote).toBeEnabled();
+  ballot.votePassedAt = "2026-08-30T12:00:00.000Z";
+  ballot.ordinaryVoteClosed = true;
+  await page.clock.fastForward(8000);
+  await expect(page.getByText(/The ordinary vote passed/)).toBeVisible();
+  await expect(vote).toBeDisabled();
+});
+
+test("a stale Chamber command identifies the viewed ballot and reloads after a conflict", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const ballot: ChamberProposalPageDto = {
+    ...chamberPage,
+    voteKind: "milestone",
+    milestoneIndex: 1,
+  };
+  await installBallot(page, ballot);
+  await page.route("**/api/command", (route) => {
+    ballot.milestoneIndex = 2;
+    ballot.occurrenceStartedAt = "2026-08-29T11:00:00.000Z";
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "stage_invalid", message: "Voting changed." } },
+    });
+  });
+  const request = page.waitForRequest("**/api/command");
+  await page.getByRole("button", { name: "Vote yes" }).click();
+  expect((await request).postDataJSON().payload).toMatchObject({
+    expectedActorAddress: other,
+    expectedOccurrenceStartedAt: chamberPage.occurrenceStartedAt,
+  });
+  await expect(
+    page.getByText("Milestone vote: M2", { exact: true }),
+  ).toBeVisible();
+});
+
+test("referendum binds the ballot to the displayed wallet and honors a rejected session", async ({
+  page,
+}) => {
+  const fixture = await installBallot(page, {
+    ...chamberPage,
+    voteKind: "referendum",
+  });
+  await page.route("**/api/command", (route) => {
+    fixture.viewer = owner;
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "session_wallet_changed" } },
+    });
+  });
+  const request = page.waitForRequest("**/api/command");
+  const vote = page.getByRole("button", { name: "Vote yes" });
+  await vote.click();
+  expect((await request).postDataJSON()).toMatchObject({
+    type: "referendum.vote",
+    payload: {
+      expectedActorAddress: other,
+      expectedOccurrenceStartedAt: chamberPage.occurrenceStartedAt,
+    },
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    "Your vote was not recorded.",
+  );
+  await expect(vote).toBeDisabled();
+});
+
+test("referendum refreshes after expiry and keeps ordinary voting closed during veto", async ({
+  page,
+}) => {
+  const ballot: ChamberProposalPageDto = {
+    ...chamberPage,
+    voteKind: "referendum",
+  };
+  await installBallot(page, ballot);
+  await page.route("**/api/command", (route) => {
+    ballot.ordinaryVoteClosed = true;
+    ballot.timeLeft = "Ended";
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "stage_closed", message: "Voting ended." } },
+    });
+  });
+  const vote = page.getByRole("button", { name: "Vote yes" });
+  await vote.click();
+  await expect(page.getByText("Ended", { exact: true }).first()).toBeVisible();
+  await expect(vote).toBeDisabled();
+  ballot.timeLeft = "1d 00h";
+  ballot.votePassedAt = "2026-08-28T11:00:00.000Z";
+  await page.reload();
+  await expect(vote).toBeDisabled();
+});
+
 for (const code of ["stage_closed", "vote_finalizing"] as const) {
   test(`Chamber controls and result text refresh after ${code}`, async ({
     page,
@@ -1050,6 +1198,36 @@ test("a pending withdrawal reports failure even after grace expires", async ({
   await expect(
     page.getByRole("button", { name: "Return to drafts" }),
   ).toHaveCount(0);
+});
+
+test("a status poll cannot intercept a successful return to the draft editor", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await installProposalFixtures(page, { viewer: owner });
+  const held = holdResponse();
+  const poll = holdResponse();
+  const statusPath = `**/api/proposals/${proposalId}/status`;
+  // Hold a poll that started before the withdrawal as well as running a
+  // timer during the request. Neither may redirect to Finished.
+  await page.route(statusPath, async (route) => {
+    await poll.pending;
+    await route.fulfill({ json: statusFor("failed") });
+  });
+  await page.route("**/api/command", async (route) => {
+    await held.pending;
+    await route.fallback();
+  });
+  await submitWithdrawal(page);
+  const response = page.waitForResponse(statusPath);
+  poll.release();
+  await (await response).finished();
+  await page.clock.fastForward(8_000);
+  await expect(page).toHaveURL(`/app/proposals/${proposalId}/pp`);
+  held.release();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("draftId") === returnedDraftId,
+  );
 });
 
 test("a delayed withdrawal success respects navigation away from the Pool", async ({

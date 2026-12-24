@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
 import { ProposalPageHeader } from "@/components/ProposalPageHeader";
@@ -84,7 +84,12 @@ function PoolPage({
     loadPage: loadTimedPoolPage,
     pageErrorFallback: "Failed to load proposal",
   });
-  const syncProposalStage = useProposalStageSync(id);
+  // The committed withdrawal can reach a status poll before the command
+  // response. Let that response take the author directly to the draft.
+  const returningToDraft = useRef(false);
+  const syncProposalStage = useProposalStageSync(id, {
+    paused: returningToDraft,
+  });
   const transitionNotice = useProposalTransitionNotice();
   const secondsLeft = usePoolGraceSecondsLeft(proposal);
   const awaitingTally = secondsLeft === 0;
@@ -217,6 +222,7 @@ function PoolPage({
               <ReturnProposalToDraftAction
                 proposalId={id}
                 closed={readOnly || awaitingTally}
+                returningToDraft={returningToDraft}
                 onStageChanged={syncProposalStage}
               />
             ) : undefined

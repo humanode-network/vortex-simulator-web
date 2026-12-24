@@ -735,6 +735,8 @@ export type ProposalStatusDto = {
   proposalId: string;
   canonicalStage: ProposalStageDto;
   canonicalRoute: string;
+  ordinaryVoteClosed?: boolean;
+  votePassedAt?: string | null;
   redirectReason?: string;
   formationProjectState?:
     | "active"
@@ -970,6 +972,7 @@ export type PoolProposalPageDto = {
 
 export type ChamberProposalPageDto = {
   viewerAddress?: string | null;
+  occurrenceStartedAt: string;
   title: string;
   proposer: string;
   proposerId: string;
