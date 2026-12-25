@@ -612,7 +612,6 @@ export type GovernorOpportunityItemDto = {
   accountable: boolean;
   canBecomeAccountable: boolean;
   participated: boolean;
-  standingVote?: boolean;
   votingClosed?: boolean;
   votingRestricted?: boolean;
   awaitingTally?: boolean;
@@ -951,7 +950,6 @@ export type PoolProposalPageDto = {
   poolGraceStartedAt?: string | null;
   poolGraceEndsAt?: string | null;
   viewerVote?: "up" | "down" | null;
-  viewerCanReconfirm?: boolean;
   attentionQuorum: number;
   activeGovernors: number;
   upvoteFloor: number;

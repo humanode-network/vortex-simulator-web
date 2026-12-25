@@ -717,7 +717,6 @@ test("an empty era and two pending Pools have different projections before any v
       proposalId: `p${index}`,
       occurrenceId: `p${index}:pool`,
       proposalTitle: `Open Pool ${index}`,
-      standingVote: index === 1,
       accountable: false,
       accountableAt: index
         ? "2026-08-02T00:00:00.537Z"
@@ -760,15 +759,15 @@ test("an empty era and two pending Pools have different projections before any v
   await expect(status).toBeVisible();
   await expect(page.getByText("0 / 0", { exact: true })).toHaveCount(2);
   await expect(
-    page.getByText(/If all count, you’ll need 1 more vote to reach 1/),
+    projection.getByText("Still needed · 1 Pool · 0 Chamber"),
   ).toBeVisible();
   await expect(page.locator("#sidebar-urgent-count")).toHaveText(
     "1 urgent feed item available",
   );
   await page.getByText("Review opportunity history", { exact: true }).click();
   await expect(
-    page.getByText("Earlier vote on file", { exact: true }),
-  ).toBeVisible();
+    page.getByText("Exposure building", { exact: true }),
+  ).toHaveCount(2);
   await page.goto("/app/feed");
   const group = page.getByRole("region", {
     name: "1 Pool vote needed if pending stages count",
@@ -778,9 +777,6 @@ test("an empty era and two pending Pools have different projections before any v
   ).toBeVisible();
   await expect(group.getByText("Open Pool 0", { exact: true })).toBeVisible();
   await expect(group.getByText("Open Pool 1", { exact: true })).toBeVisible();
-  await expect(
-    group.getByText(/Keep or change it to record participation/),
-  ).toBeVisible();
 });
 
 test("two pending Pools surface one potential shortfall without changing current progress", async ({
@@ -818,9 +814,6 @@ test("two pending Pools surface one potential shortfall without changing current
   });
   await page.goto("/app/my-governance");
   await expect(
-    page.getByText(/If all count, you’ll need 1 more vote to reach 2/),
-  ).toBeVisible();
-  await expect(
     page.getByText("On track to retain", { exact: true }),
   ).toBeVisible();
   const projection = page.getByRole("region", {
@@ -835,13 +828,17 @@ test("two pending Pools surface one potential shortfall without changing current
   );
   recorded = 1;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(
-    page.getByText(/If all count, your recorded votes cover the target/),
-  ).toBeVisible();
   await expect(projection.getByText("Active", { exact: true })).toBeVisible();
   await expect(
     projection.getByText("No additional votes needed"),
   ).toBeVisible();
+  await expect(page.getByText(/2 pending stages/)).toHaveCount(0);
+  const counts = page.getByText(/Counted stages$/);
+  await expect(counts).toHaveCount(2);
+  const [poolY, chamberY] = await counts.evaluateAll((cells) =>
+    cells.map((cell) => cell.getBoundingClientRect().top),
+  );
+  expect(poolY).toBe(chamberY);
   await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
 });
 
@@ -890,7 +887,7 @@ test("a later pending credit turns an earlier Pool into an optional backup", asy
   });
   await page.goto("/app/my-governance");
   await expect(
-    page.getByText(/your recorded votes cover the target of 1/),
+    page.getByText("No additional votes needed", { exact: true }),
   ).toBeVisible();
   await page.getByText("Review opportunity history", { exact: true }).click();
   await expect(

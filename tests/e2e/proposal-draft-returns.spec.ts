@@ -283,7 +283,6 @@ function recoveredPool(): PoolProposalPageDto {
     ...poolPage,
     viewerAddress: other,
     viewerVote: "down",
-    viewerCanReconfirm: true,
     downvotes: 1,
     upvotes: 0,
     poolGraceEndsAt: null,
@@ -311,7 +310,6 @@ test("a minimum quorum basis of one never invents an Active Governor", async ({
 }) => {
   const pool = recoveredPool();
   pool.viewerVote = null;
-  pool.viewerCanReconfirm = false;
   pool.downvotes = 0;
   pool.activeGovernors = 1;
   Object.assign(pool.thresholdContext!.quorumThreshold, {
@@ -329,7 +327,7 @@ test("a minimum quorum basis of one never invents an Active Governor", async ({
   await expect(page.getByText("0 / 1 upvotes")).toBeVisible();
 });
 
-test("keeping a recovered vote records participation once without adding a ballot", async ({
+test("an existing Pool vote stands until the voter chooses the opposite direction", async ({
   page,
 }) => {
   const pool = recoveredPool();
@@ -339,65 +337,32 @@ test("keeping a recovered vote records participation once without adding a ballo
     pool,
     onCommand(body) {
       commands.push(body.payload);
-      pool.viewerCanReconfirm = false;
+      pool.viewerVote = "up";
+      pool.upvotes = 1;
+      pool.downvotes = 0;
     },
   });
   await page.goto(`/app/proposals/${proposalId}/pp`);
   await expect(
     page.getByText("Saved quorum basis · 5 Governors for this Pool"),
   ).toBeVisible();
-  const keep = page.getByRole("button", { name: /Keep my vote/ });
-  await keep.click();
-  const rules = page.getByRole("dialog", { name: "Pool rules" });
-  await expect(rules.getByText(/Keep your downvote/)).toBeVisible();
-  const submit = rules.getByRole("button", { name: "Confirm participation" });
-  await expect(submit).toBeDisabled();
-  await rules.getByRole("checkbox").check();
-  await submit.click();
-  await expect(page.getByText(/Vote confirmed for this era/)).toBeVisible();
-  await expect(keep).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Downvote/ })).toBeDisabled();
+  const up = page.getByRole("button", { name: /Upvote/ });
+  const down = page.getByRole("button", { name: /Downvote/ });
+  await expect(down).toBeDisabled();
+  await expect(down).toHaveAttribute("aria-pressed", "true");
+  await expect(up).toBeEnabled();
+  await expect(page.getByText("1 / 2 engaged")).toBeVisible();
+  expect(commands).toEqual([]);
+
+  const rules = await prepareUpvote(page);
+  await rules.getByRole("button", { name: "Confirm upvote" }).click();
+  await expect(up).toBeDisabled();
+  await expect(down).toBeEnabled();
+  await expect(page.getByText("Your vote · Upvote")).toBeVisible();
   await expect(page.getByText("1 / 2 engaged")).toBeVisible();
   expect(commands).toEqual([
-    {
-      proposalId,
-      expectedActorAddress: other,
-      direction: "down",
-      reconfirm: true,
-    },
+    { proposalId, expectedActorAddress: other, direction: "up" },
   ]);
-});
-
-test("a stale confirmation refreshes the changed ballot without voting again", async ({
-  page,
-}) => {
-  const pool = recoveredPool();
-  await installProposalFixtures(page, { viewer: other, pool });
-  await page.goto(`/app/proposals/${proposalId}/pp`);
-  await page.getByRole("button", { name: /Keep my vote/ }).click();
-  const rules = page.getByRole("dialog", { name: "Pool rules" });
-  await rules.getByRole("checkbox").check();
-  let requests = 0;
-  await page.route("**/api/command", async (route) => {
-    requests++;
-    pool.viewerVote = "up";
-    pool.viewerCanReconfirm = false;
-    pool.upvotes = 1;
-    pool.downvotes = 0;
-    await route.fulfill({
-      status: 409,
-      json: { error: { code: "pool_reconfirmation_unavailable" } },
-    });
-  });
-  await rules.getByRole("button", { name: "Confirm participation" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "can no longer be confirmed",
-  );
-  await expect(page.getByText("Your vote · Upvote")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Keep my vote/ })).toHaveCount(
-    0,
-  );
-  expect(requests).toBe(1);
 });
 
 test("a Pool never shows a new wallet's ballot while the old session check is pending", async ({

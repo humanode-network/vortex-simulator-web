@@ -74,11 +74,8 @@ function PoolPage({
   const [voteError, setVoteError] = useState<string | null>(null);
   const [voteSubmitting, setVoteSubmitting] = useState(false);
   const [rulesChecked, setRulesChecked] = useState(false);
-  const [pending, setPending] = useState<{
-    direction: PoolVoteDirection;
-    reconfirm: boolean;
-  } | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
+  const [pendingDirection, setPendingDirection] =
+    useState<PoolVoteDirection | null>(null);
   const auth = useAuth();
   const loadTimedPoolPage = useTimedPoolLoader();
   const {
@@ -102,17 +99,13 @@ function PoolPage({
   const secondsLeft = usePoolGraceSecondsLeft(proposal);
   const awaitingTally = secondsLeft === 0;
   const readOnly = snapshot || Boolean(proposal && hasLeftPool(proposal));
-  // A refresh must never turn a confirmation into a vote change.
-  const canReconfirm = Boolean(
-    proposal?.viewerVote && proposal.viewerCanReconfirm,
-  );
-  const staleChoice =
-    pending &&
-    (pending.reconfirm
-      ? !canReconfirm || proposal?.viewerVote !== pending.direction
-      : proposal?.viewerVote === pending.direction);
+  const alreadyRecorded =
+    pendingDirection !== null && proposal?.viewerVote === pendingDirection;
   const showRules =
-    Boolean(pending) && !staleChoice && !awaitingTally && !readOnly;
+    Boolean(pendingDirection) &&
+    !alreadyRecorded &&
+    !awaitingTally &&
+    !readOnly;
   usePoolRefresh({
     id: proposal && !snapshot && !voteSubmitting ? id : undefined,
     initialPage: proposal,
@@ -120,11 +113,11 @@ function PoolPage({
     syncStage: syncProposalStage,
   });
   useEffect(() => {
-    if (awaitingTally || readOnly || staleChoice) setPending(null);
-  }, [awaitingTally, readOnly, staleChoice]);
+    if (awaitingTally || readOnly || alreadyRecorded) setPendingDirection(null);
+  }, [awaitingTally, readOnly, alreadyRecorded]);
   const handleRulesOpenChange = useCallback(
     (open: boolean) => {
-      if (!open && !voteSubmitting) setPending(null);
+      if (!open && !voteSubmitting) setPendingDirection(null);
     },
     [voteSubmitting],
   );
@@ -153,16 +146,16 @@ function PoolPage({
   const disabled = !votingGate.allowed || awaitingTally || voteSubmitting;
   const openRules = (direction: PoolVoteDirection) => {
     onWalletChangeRejected(null);
-    setPending({ direction, reconfirm: direction === proposal.viewerVote });
-    setConfirmed(false);
+    setPendingDirection(direction);
     setRulesChecked(false);
     setVoteError(null);
   };
   const handleConfirmPoolVote = async () => {
-    if (!id || !pending || !showRules || disabled || !rulesChecked) return;
+    if (!id || !pendingDirection || !showRules || disabled || !rulesChecked)
+      return;
     if (poolSecondsRemaining(proposal) === 0) {
       setVoteError(lateVoteMessage);
-      setPending(null);
+      setPendingDirection(null);
       return;
     }
     setVoteSubmitting(true);
@@ -170,8 +163,7 @@ function PoolPage({
     try {
       const result = await apiPoolVote({
         proposalId: id,
-        direction: pending.direction,
-        reconfirm: pending.reconfirm || undefined,
+        direction: pendingDirection,
         expectedActorAddress: auth.address ?? undefined,
         idempotencyKey: crypto.randomUUID(),
       });
@@ -179,38 +171,27 @@ function PoolPage({
         ...proposal,
         ...result.counts,
         viewerVote: result.direction,
-        viewerCanReconfirm: false,
         poolGraceEndsAt:
           result.poolGraceEndsAt === undefined
             ? proposal.poolGraceEndsAt
             : result.poolGraceEndsAt,
       });
-      setConfirmed(pending.reconfirm);
-      setPending(null);
+      setPendingDirection(null);
       if (result.poolGraceEndsAt === undefined) {
         const latest = await loadTimedPoolPage(id, proposal).catch(() => null);
         if (latest) setProposal(latest);
       }
     } catch (error) {
       const conflict = getApiErrorPayload(error)?.error;
-      if (conflict?.code === "pool_reconfirmation_unavailable") {
-        setPending(null);
-        setVoteError(
-          "This vote can no longer be confirmed. Check the latest ballot before voting.",
-        );
-        const latest = await loadTimedPoolPage(id, proposal).catch(() => null);
-        setProposal(latest ?? { ...proposal, viewerCanReconfirm: false });
-        return;
-      }
       if (conflict?.code === "session_wallet_changed") {
-        setPending(null);
+        setPendingDirection(null);
         onWalletChangeRejected(id);
         await auth.refresh();
         return;
       }
       if (conflict?.code === "pool_grace_ended") {
         setVoteError(lateVoteMessage);
-        setPending(null);
+        setPendingDirection(null);
         const closed = {
           ...proposal,
           timeLeft: "Finalizing",
@@ -268,17 +249,6 @@ function PoolPage({
               Your vote · {proposal.viewerVote === "up" ? "Upvote" : "Downvote"}
             </p>
           ) : null}
-          {!readOnly && !awaitingTally && canReconfirm && votingGate.allowed ? (
-            <p className="mx-auto max-w-lg text-center text-sm text-muted">
-              Your earlier vote still counts in the tally. Keep or change it to
-              record participation this era. Credit depends on the Pool reaching
-              its exposure period.
-            </p>
-          ) : !readOnly && confirmed ? (
-            <p role="status" className="text-center text-sm text-text">
-              Vote confirmed for this era. The tally is unchanged.
-            </p>
-          ) : null}
           {walletChanged ? (
             <p role="alert" className="text-center text-sm text-destructive">
               The connected wallet changed. Your vote was not recorded.
@@ -295,17 +265,9 @@ function PoolPage({
                 <VoteButton
                   key={direction}
                   {...button}
-                  label={
-                    canReconfirm && proposal.viewerVote === direction
-                      ? "Keep my vote"
-                      : button.label
-                  }
                   size="lg"
                   requiresEligibility={false}
-                  disabled={
-                    disabled ||
-                    (proposal.viewerVote === direction && !canReconfirm)
-                  }
+                  disabled={disabled || proposal.viewerVote === direction}
                   aria-pressed={proposal.viewerVote === direction}
                   title={
                     votingGate.allowed ? undefined : votingGate.disabledReason
@@ -346,8 +308,7 @@ function PoolPage({
         onOpenChange={handleRulesOpenChange}
         onCheckedChange={setRulesChecked}
         onConfirm={handleConfirmPoolVote}
-        pendingDirection={pending?.direction ?? null}
-        reconfirm={pending?.reconfirm ?? false}
+        pendingDirection={pendingDirection}
         canVote={votingGate.allowed}
         rules={proposal.rules}
         submitting={voteSubmitting}

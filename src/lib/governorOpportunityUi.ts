@@ -262,14 +262,6 @@ function describeOpportunity(
         tone: "ok",
       };
     }
-    if (item.standingVote) {
-      return {
-        label: "Earlier vote on file",
-        detail:
-          "Your earlier vote counts in the Pool tally. Keep or change it to record participation this era.",
-        tone: "warn",
-      };
-    }
     return {
       label: item.accountable ? "Counts toward target" : "Exposure building",
       detail: item.accountable
