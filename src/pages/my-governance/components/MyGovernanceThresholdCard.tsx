@@ -5,6 +5,8 @@ import {
   forecastGovernorTarget,
   formatExposurePeriod,
   GOVERNOR_OPPORTUNITY_STAGES,
+  governorVoteNeed,
+  governorAssessment,
 } from "@/lib/governorOpportunityUi";
 import { governingStatusForCategories } from "@/lib/myGovernanceUi";
 import type {
@@ -39,23 +41,21 @@ function voteCount(count: number) {
 
 function qualificationText(summary: GovernorOpportunitySummaryDto) {
   const { required, completed, pendingCreditAt } = summary;
-  const { recorded, remaining } = forecastGovernorTarget(summary);
+  const forecast = forecastGovernorTarget(summary);
+  const { recorded, remaining } = forecast;
   const pending = recorded ? `${voteCount(recorded)} pending credit` : null;
-  const needed = remaining
-    ? `${remaining} more ${remaining === 1 ? "vote" : "votes"} needed`
-    : null;
-  const conditional = remaining > Math.max(0, required - completed);
+  const { needed, condition } = remaining ? governorVoteNeed(forecast) : {};
   if (required)
     return {
       value: `${completed} / ${required}`,
       detail: needed ?? pending ?? "Target met",
-      conditional,
+      condition,
     };
   if (completed)
     return {
       value: `${voteCount(completed)} credited`,
       detail: needed ?? pending ?? "No target",
-      conditional,
+      condition,
     };
   if (pending)
     return {
@@ -65,9 +65,9 @@ function qualificationText(summary: GovernorOpportunitySummaryDto) {
         (pendingCreditAt
           ? `${recorded > 1 ? "Next credit" : "Counts"} ${formatDateTime(pendingCreditAt)}`
           : null),
-      conditional,
+      condition,
     };
-  return { value: needed ?? "No requirement yet", detail: null, conditional };
+  return { value: needed ?? "No requirement yet", detail: null, condition };
 }
 
 function QualificationRow({
@@ -77,16 +77,14 @@ function QualificationRow({
   label: string;
   summary: GovernorOpportunitySummaryDto;
 }) {
-  const { value, detail, conditional } = qualificationText(summary);
+  const { value, detail, condition } = qualificationText(summary);
   return (
     <div className="flex items-baseline justify-between gap-3 py-3 text-sm text-text">
       <dt className="shrink-0 font-medium">{label}</dt>
       <dd className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-3 gap-y-1 text-right">
         <span className="font-medium tabular-nums">{value}</span>
         {detail && <span className="text-xs text-muted">{detail}</span>}
-        {conditional && (
-          <span className="text-xs text-muted">If pending stages count</span>
-        )}
+        {condition && <span className="text-xs text-muted">{condition}</span>}
       </dd>
     </div>
   );
@@ -104,23 +102,17 @@ export function MyGovernanceThresholdCard({
   rollup,
   timeLeftValue,
 }: MyGovernanceThresholdCardProps) {
-  const outsideRoster = accounting?.onEraRoster === false;
-  const bootstrap = accounting?.bootstrapExempt === true;
-  const categories = accounting
-    ? GOVERNOR_OPPORTUNITY_STAGES.map(({ label, summaryKey }) => ({
-        label,
-        summary: accounting[summaryKey],
-      }))
-    : (eraActivity?.actions ?? []).map((action) => ({
-        label: action.label,
-        summary: {
-          raw: action.required,
-          accountable: action.required,
-          completed: action.done,
-          required: action.required,
-        },
-      }));
-  const assessed = !outsideRoster && !bootstrap && categories.length > 0;
+  const assessment = governorAssessment(accounting);
+  const outsideRoster = assessment === "outside";
+  const bootstrap = assessment === "bootstrap";
+  const categories =
+    accounting && assessment === "assessed"
+      ? GOVERNOR_OPPORTUNITY_STAGES.map(({ label, summaryKey }) => ({
+          label,
+          summary: accounting[summaryKey],
+        }))
+      : [];
+  const assessed = categories.length > 0;
   const status = assessed
     ? governingStatusForCategories(
         categories.map(({ summary }) => summary),
@@ -181,7 +173,9 @@ export function MyGovernanceThresholdCard({
                   ? "No assessment"
                   : bootstrap
                     ? "Bootstrap exemption"
-                    : "Unavailable"}
+                    : accounting
+                      ? "Roster unavailable"
+                      : "Unavailable"}
               </span>
             </div>
           )}

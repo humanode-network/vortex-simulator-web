@@ -2,7 +2,6 @@ import { useState, type ComponentType } from "react";
 import { useParams, useSearchParams } from "react-router";
 
 import { useAuth } from "@/app/auth/AuthContext";
-import { useProposalTimeline } from "../hooks/useProposalPageData";
 import { useProposalTransitionNotice } from "../hooks/useProposalStageSync";
 import {
   useProposalVotePage,
@@ -13,40 +12,7 @@ import { ProposalDeliberation } from "../ProposalDeliberation";
 import { ProposalPageLoadingState } from "./ProposalPageLoadingState";
 import { ProposalPageShell } from "./ProposalPageShell";
 import { ProposalTimelineSection } from "./ProposalTimelineSection";
-
-// Historical links must never mount a live ballot. Older stage links have
-// no event ID, so show the recorded transitions for that stage together.
-function VoteHistory({
-  id,
-  stage,
-  eventId,
-}: {
-  id: string;
-  stage: string;
-  eventId: string | null;
-}) {
-  const history = useProposalTimeline(id);
-  const items = history?.items;
-  const error = history?.error ?? null;
-  const snapshots = items?.filter(
-    (item) =>
-      item.snapshot?.fromStage === stage && (!eventId || eventId === item.id),
-  );
-  return (
-    <ProposalPageShell>
-      <h1 className="text-xl font-semibold text-text">Voting history</h1>
-      {error || snapshots?.length ? (
-        <ProposalTimelineSection error={error} items={snapshots ?? []} />
-      ) : (
-        <p role="status">
-          {items
-            ? "No recorded result is available for this vote."
-            : "Loading voting history…"}
-        </p>
-      )}
-    </ProposalPageShell>
-  );
-}
+import { VoteHistory } from "./VoteHistory";
 
 export type VotePageProps<T extends BallotPage> = {
   id: string;
@@ -111,16 +77,8 @@ export function withVoteRoute<T extends BallotPage>(
     const { address } = useAuth();
     const [rejectedFor, setRejectedFor] = useState<string | null>(null);
     if (!id) return null;
-    const stage = params.get("snapshotStage");
-    if (stage)
-      return (
-        <VoteHistory
-          key={id}
-          id={id}
-          stage={stage}
-          eventId={params.get("snapshotId")}
-        />
-      );
+    if (params.has("snapshotStage") || params.has("snapshotId"))
+      return <VoteHistory id={id} params={params} />;
     return (
       <>
         {rejectedFor === id && (

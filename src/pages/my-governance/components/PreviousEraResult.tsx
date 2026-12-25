@@ -95,18 +95,25 @@ function Assessment({ result }: { result: PreviousEraResultDto }) {
         <ul className="divide-y divide-border/60">
           {items.map((item) => {
             const stage = item.stage === "pool" ? "Pool" : "Chamber";
+            const href = getVoteHistoryHref(item);
             return (
               <li
                 key={item.occurrenceId}
                 className="grid gap-1 py-2 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] sm:gap-4"
               >
                 <div>
-                  <Link
-                    to={getVoteHistoryHref(item)}
-                    className="font-medium [overflow-wrap:anywhere] text-primary underline-offset-2 hover:underline"
-                  >
-                    {item.proposalTitle}
-                  </Link>
+                  <p className="font-medium [overflow-wrap:anywhere]">
+                    {href ? (
+                      <Link
+                        to={href}
+                        className="text-primary underline-offset-2 hover:underline"
+                      >
+                        {item.proposalTitle}
+                      </Link>
+                    ) : (
+                      item.proposalTitle
+                    )}
+                  </p>
                   <p className="text-xs text-muted">
                     {stage}
                     {item.milestoneIndex != null &&

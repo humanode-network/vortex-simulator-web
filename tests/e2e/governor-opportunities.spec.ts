@@ -92,6 +92,7 @@ test("pending and cross-era ballots stay visible when neither category has a tar
       {
         ...opportunities[1],
         openingEra: 3,
+        snapshotId: "recorded",
         accountable: false,
         carriedCredit: true,
         participatedAt: "2026-08-03T17:00:00Z",
@@ -145,8 +146,77 @@ test("pending and cross-era ballots stay visible when neither category has a tar
     page.getByRole("link", { name: opportunities[1].proposalTitle }),
   ).toHaveAttribute(
     "href",
-    "/app/proposals/completed-policy/chamber?snapshotStage=vote",
+    "/app/proposals/completed-policy/chamber?snapshotStage=vote&snapshotId=recorded",
   );
+});
+
+test("a missed Pool target can be met through an earlier opening in both views", async ({
+  page,
+}) => {
+  await installFixtures(page);
+  const earlier = {
+    ...opportunities[0],
+    proposalTitle: "Open Pool from era 3",
+    openingEra: 3,
+    creditOnly: true,
+    accountable: false,
+  };
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    const data = governanceResponse(url, true);
+    const missed = {
+      ...opportunities[2],
+      state: "missed",
+      accountable: true,
+      participated: false,
+      closedAt: "2026-08-08T00:00:00.000Z",
+    };
+    const items =
+      url.searchParams.get("opportunityState") === "available"
+        ? [earlier]
+        : [missed, earlier];
+    return route.fulfill({
+      json: {
+        ...data,
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          pool: {
+            raw: 1,
+            accountable: 1,
+            required: 1,
+            completed: 0,
+            pending: 0,
+          },
+          items,
+          page: { ...data.opportunityAccounting.page, total: items.length },
+        },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await expect(
+    page.getByText("1 more vote needed", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("#sidebar-urgent-count")).toHaveText(
+    "1 urgent feed item available",
+  );
+  await page.getByText("Current era voting history", { exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: earlier.proposalTitle }),
+  ).toHaveAttribute("href", "/app/proposals/long-policy/pp");
+  await expect(
+    page.getByText("First vote eligible", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Exposure due", { exact: true })).toHaveCount(0);
+  await page.goto("/app/feed");
+  const group = page.getByRole("region", {
+    name: "1 Pool vote needed",
+    exact: true,
+  });
+  await expect(
+    group.getByText(earlier.proposalTitle, { exact: true }),
+  ).toBeVisible();
+  await expect(group.getByText(/without raising the target/)).toBeVisible();
 });
 
 test("a failed refresh preserves the ledger and a later success clears the warning", async ({
@@ -244,6 +314,41 @@ test("era 0 protects Active status and explains the exemption after rollover", a
   ).toHaveCount(0);
   await expect(page.getByText(/You met both the Pool/)).toHaveCount(0);
   await expect(page.locator("#sidebar-urgent-count")).toHaveCount(1);
+});
+
+test("a nominee without a confirmed opening roster has no projection", async ({
+  page,
+}) => {
+  await installFixtures(page, false);
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), false);
+    const empty = { raw: 0, accountable: 0, completed: 0, required: 0 };
+    return route.fulfill({
+      json: {
+        ...data,
+        tier: { ...data.tier, tier: "Nominee" },
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          onEraRoster: undefined,
+          pool: empty,
+          chamber: empty,
+          items: [],
+          page: { ...data.opportunityAccounting.page, total: 0 },
+        },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await expect(
+    page.getByText("Roster unavailable", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Projected status next era" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("No requirement yet", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
 });
 
 test("a Governor outside the opening roster can vote without an assessment", async ({
@@ -675,6 +780,46 @@ test("two pending Pools surface one potential shortfall without changing current
   await expect(page.getByText(/2 pending stages/)).toHaveCount(0);
   await expect(page.getByText("1 more vote needed")).toHaveCount(0);
   await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
+});
+
+test("a partial pending credit reduces only the projected gap", async ({
+  page,
+}) => {
+  await installFixtures(page);
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), true);
+    return route.fulfill({
+      json: {
+        ...data,
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          pool: {
+            raw: 5,
+            accountable: 4,
+            completed: 0,
+            required: 2,
+            pending: 1,
+            pendingCompleted: 1,
+          },
+        },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  await expect(page.getByText("0 / 2", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("2 more votes needed now", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("1 if pending votes count", { exact: true }),
+  ).toBeVisible();
+  await page.goto("/app/feed");
+  await expect(
+    page.getByRole("region", {
+      name: "2 Pool votes needed now · 1 if pending votes count",
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 test("a later pending credit turns an earlier Pool into an optional backup", async ({

@@ -108,6 +108,13 @@ type OpportunityTargets = Pick<
   "pool" | "chamber" | "onEraRoster" | "bootstrapExempt"
 >;
 
+// A wallet can have an opportunity ledger before the opening roster exists.
+export function governorAssessment(targets?: OpportunityTargets) {
+  if (targets?.onEraRoster === false) return "outside";
+  if (targets?.onEraRoster !== true) return "unknown";
+  return targets.bootstrapExempt ? "bootstrap" : "assessed";
+}
+
 // The server computes pending totals across the whole category. Visible rows
 // can be filtered or paginated, so counting them here would understate risk.
 export function forecastGovernorTarget(
@@ -124,9 +131,42 @@ export function forecastGovernorTarget(
     pending,
     recorded,
     required,
+    currentRemaining: Math.max(0, category.required - category.completed),
     remaining: Math.max(0, required - category.completed - recorded),
     lastPendingShortfallAt: category.lastPendingShortfallAt,
   };
+}
+
+// Name today's gap first. Pending votes can lower it even if no new stage
+// opens this era, while pending openings can raise it.
+export function governorVoteNeed(
+  {
+    currentRemaining,
+    remaining,
+  }: Pick<
+    ReturnType<typeof forecastGovernorTarget>,
+    "currentRemaining" | "remaining"
+  >,
+  category = "more",
+) {
+  const count = currentRemaining || remaining;
+  const needed = `${count} ${category} ${count === 1 ? "vote" : "votes"} needed`;
+  if (currentRemaining === remaining) return { needed };
+  if (!currentRemaining)
+    return { needed, condition: "if pending stages count" };
+  return {
+    needed: `${needed} now`,
+    condition: `${remaining} if pending ${remaining < currentRemaining ? "votes" : "stages"} count`,
+  };
+}
+
+export function isLiveGovernorOpportunity(item: GovernorOpportunityItemDto) {
+  return (
+    item.stage === item.proposalStage &&
+    !item.closedAt &&
+    !item.votingClosed &&
+    !item.awaitingTally
+  );
 }
 
 // Any ballot can cover an outstanding target, including an already counted
@@ -135,28 +175,27 @@ function assessOpportunity(
   item: GovernorOpportunityItemDto,
   targets?: OpportunityTargets,
 ) {
-  const exempt = targets?.onEraRoster === false || targets?.bootstrapExempt;
+  const assessment = targets && governorAssessment(targets);
   const category = item.stage === "pool" ? targets?.pool : targets?.chamber;
   const forecast = category
-    ? forecastGovernorTarget(category, item.accountable ? 0 : 1)
+    ? forecastGovernorTarget(
+        category,
+        item.accountable || item.creditOnly || item.carriedCredit !== undefined
+          ? 0
+          : 1,
+      )
     : null;
   const met = Boolean(category && category.completed >= category.required);
   const actionable =
     item.state === "available" &&
-    !exempt &&
-    forecast?.remaining !== 0 &&
-    !item.votingClosed &&
+    assessment === "assessed" &&
+    forecast !== null &&
+    forecast.remaining > 0 &&
+    isLiveGovernorOpportunity(item) &&
     !item.votingRestricted &&
-    !item.awaitingTally &&
     !item.participated &&
     (item.accountable || item.canBecomeAccountable);
-  return {
-    actionable,
-    met,
-    forecast,
-    exempt,
-    bootstrap: targets?.bootstrapExempt,
-  };
+  return { actionable, met, forecast, assessment };
 }
 
 export function getGovernorOpportunityStateCopy(
@@ -168,14 +207,15 @@ export function getGovernorOpportunityStateCopy(
 
 function describeOpportunity(
   item: GovernorOpportunityItemDto,
-  { exempt, bootstrap, met, forecast }: ReturnType<typeof assessOpportunity>,
+  { assessment, met, forecast }: ReturnType<typeof assessOpportunity>,
 ): {
   label: string;
   detail: string;
   tone: GlassyStatusTone;
 } {
   const state = OPPORTUNITY_STATE_COPY[item.state];
-  if (!exempt && item.carriedCredit) {
+  const unassessed = assessment && assessment !== "assessed";
+  if (!unassessed && item.carriedCredit) {
     return {
       label: "Credited this era",
       detail: `Voting opened in era ${item.openingEra}. Your first vote earns credit this era without raising the target.`,
@@ -215,16 +255,21 @@ function describeOpportunity(
       tone: "neutral",
     };
   }
-  if (exempt && item.state !== "excluded") {
+  if (unassessed && item.state !== "excluded") {
     return {
       label: item.participated
         ? "Vote recorded"
         : item.state === "available"
-          ? "Optional vote"
+          ? assessment === "unknown"
+            ? "Available"
+            : "Optional vote"
           : "Voting closed",
-      detail: bootstrap
-        ? "Votes affect proposal outcomes. Your Active status is protected during era 0."
-        : "You were outside this era’s opening roster. Your votes affect proposals without creating an activity requirement this era.",
+      detail:
+        assessment === "unknown"
+          ? "The opening roster is unavailable. Your activity requirements are unconfirmed."
+          : assessment === "bootstrap"
+            ? "Votes affect proposal outcomes. Your Active status is protected during era 0."
+            : "You were outside this era’s opening roster. Your votes affect proposals without creating an activity requirement this era.",
       tone: "neutral",
     };
   }
@@ -265,6 +310,13 @@ function describeOpportunity(
           ? "You have met this category’s current target. You can still vote on the proposal."
           : "If all pending stages count, your recorded votes cover the target. You can still vote.",
         tone: "ok",
+      };
+    }
+    if (item.creditOnly) {
+      return {
+        label: "First vote eligible",
+        detail: `Voting opened in era ${item.openingEra}. Your first vote can earn credit this era without raising the target.`,
+        tone: "primary",
       };
     }
     return {
@@ -374,7 +426,7 @@ export function governorOpportunityToFeedItem(
   const state = describeOpportunity(item, assessment);
   const timing =
     actionable && !item.accountable
-      ? ` Exposure is due at ${formatDateTime(item.accountableAt)}.`
+      ? ` ${item.creditOnly ? "Exposure threshold" : "Exposure is due at"} ${formatDateTime(item.accountableAt)}.`
       : "";
 
   return {
@@ -391,7 +443,7 @@ export function governorOpportunityToFeedItem(
           governorNeed: {
             stage: item.stage,
             remaining: forecast.remaining,
-            pending: forecast.pending,
+            currentRemaining: forecast.currentRemaining,
           },
         }
       : {}),

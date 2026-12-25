@@ -197,11 +197,21 @@ export async function apiProposalPoolPage(
   return await apiGet<PoolProposalPageDto>(`/api/proposals/${id}/pool`);
 }
 
+export type ProposalTimelineQuery = {
+  snapshotId?: string | null;
+  snapshotStage?: string | null;
+};
+
 export async function apiProposalTimeline(
   id: string,
+  { snapshotId, snapshotStage }: ProposalTimelineQuery = {},
 ): Promise<GetProposalTimelineResponse> {
+  const params = new URLSearchParams();
+  if (snapshotId != null) params.set("snapshotId", snapshotId);
+  else if (snapshotStage != null) params.set("snapshotStage", snapshotStage);
+  const qs = params.size ? `?${params}` : "";
   return await apiGet<GetProposalTimelineResponse>(
-    `/api/proposals/${id}/timeline`,
+    `/api/proposals/${encodeURIComponent(id)}/timeline${qs}`,
   );
 }
 

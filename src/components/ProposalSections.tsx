@@ -12,6 +12,7 @@ import { Surface } from "@/components/Surface";
 import { TitledSurface } from "@/components/TitledSurface";
 import { formatDateTime } from "@/lib/dateTime";
 import { formatProposalType } from "@/lib/proposalTypes";
+import { voteSnapshotHref } from "@/lib/voteHistoryHref";
 import { Link } from "react-router";
 import { ProposalNarrative } from "@/components/ProposalNarrative";
 import { SYSTEM_ACTIONS } from "@/pages/proposals/proposalCreation/templates/systemActions";
@@ -592,13 +593,12 @@ function snapshotStageHref(
   stage: "pool" | "vote" | "citizen_veto" | "chamber_veto" | "build",
   eventId: string,
 ): string | null {
-  if (stage === "pool")
-    return `/app/proposals/${proposalId}/pp?snapshotStage=pool`;
+  if (stage === "pool" || stage === "vote")
+    return voteSnapshotHref(proposalId, stage, eventId);
   const query = new URLSearchParams({
     snapshotStage: stage,
     snapshotId: eventId,
   });
-  if (stage === "vote") return `/app/proposals/${proposalId}/chamber?${query}`;
   if (stage === "citizen_veto") {
     return `/app/proposals/${proposalId}/citizen-veto?${query}`;
   }
@@ -649,7 +649,7 @@ export function ProposalTimelineCard({
                 )}
               </p>
             ) : null}
-            {item.actionId ? (
+            {proposalId && item.actionId ? (
               <div className="flex justify-end">
                 <CourtReportButton
                   label="Report action"

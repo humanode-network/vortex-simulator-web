@@ -10,6 +10,7 @@ import { formatDateTime } from "@/lib/dateTime";
 import {
   formatGovernorOpportunityStage,
   getGovernorOpportunityStateCopy,
+  isLiveGovernorOpportunity,
 } from "@/lib/governorOpportunityUi";
 import { getProposalHrefForStage } from "@/lib/proposalListUi";
 import { getVoteHistoryHref } from "@/lib/voteHistoryHref";
@@ -26,14 +27,15 @@ export function GovernorOpportunityRecord({
   item: GovernorOpportunityItemDto;
 }) {
   const state = getGovernorOpportunityStateCopy(item, accounting);
+  const live = isLiveGovernorOpportunity(item);
+  const href = live
+    ? getProposalHrefForStage(item.proposalId, item.stage)
+    : getVoteHistoryHref(item);
   const showExposure =
-    accounting.onEraRoster !== false &&
+    accounting.onEraRoster === true &&
     (item.accountable ||
       item.carriedCredit ||
-      (item.canBecomeAccountable &&
-        !item.votingClosed &&
-        !item.awaitingTally &&
-        !item.closedAt));
+      (live && (item.creditOnly || item.canBecomeAccountable)));
 
   return (
     <GlassyTile className="grid gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto]">
@@ -41,19 +43,16 @@ export function GovernorOpportunityRecord({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <GlassyTileHeading>
-              <Link
-                className="break-words hover:text-primary hover:underline"
-                to={
-                  item.closedAt || item.votingClosed
-                    ? getVoteHistoryHref(item)
-                    : getProposalHrefForStage(
-                        item.proposalId,
-                        item.proposalStage,
-                      )
-                }
-              >
-                {item.proposalTitle}
-              </Link>
+              {href ? (
+                <Link
+                  className="break-words hover:text-primary hover:underline"
+                  to={href}
+                >
+                  {item.proposalTitle}
+                </Link>
+              ) : (
+                <span className="break-words">{item.proposalTitle}</span>
+              )}
             </GlassyTileHeading>
             <p className="mt-1 text-xs text-muted">
               {formatGovernorOpportunityStage(item.stage)} / {item.chamberTitle}
@@ -78,9 +77,11 @@ export function GovernorOpportunityRecord({
           {showExposure ? (
             <GlassyKeyValue
               label={
-                item.accountable || item.carriedCredit
-                  ? "Exposure reached"
-                  : "Exposure due"
+                item.creditOnly
+                  ? "Exposure threshold"
+                  : item.accountable || item.carriedCredit
+                    ? "Exposure reached"
+                    : "Exposure due"
               }
               value={formatDateTime(item.accountableAt)}
             />

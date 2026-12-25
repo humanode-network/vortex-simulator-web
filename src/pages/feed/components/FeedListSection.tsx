@@ -8,6 +8,7 @@ import {
   proposalIdFromHref,
   type FeedEntry,
 } from "@/lib/feedUi";
+import { governorVoteNeed } from "@/lib/governorOpportunityUi";
 import type { FeedItemDto } from "@/types/api";
 import {
   getProposalCardPages,
@@ -78,8 +79,14 @@ export function FeedListSection({
     >
       {groupFeedItems(sortedFeed).map(({ key, items, need }, index) => {
         if (!need) return renderRecord(items[0]!, index);
-        const { remaining, stage, pending } = need;
-        const title = `${remaining} ${stage === "pool" ? "Pool" : "Chamber"} ${remaining === 1 ? "vote" : "votes"} needed${pending ? " if pending stages count" : ""}`;
+        const { remaining, stage, currentRemaining } = need;
+        const { needed, condition } = governorVoteNeed(
+          need,
+          stage === "pool" ? "Pool" : "Chamber",
+        );
+        const title = condition
+          ? `${needed}${currentRemaining ? " · " : " "}${condition}`
+          : needed;
         return (
           <section
             key={key}
@@ -91,7 +98,7 @@ export function FeedListSection({
               <p className="mt-1 text-xs text-muted">
                 {items.length} {items.length === 1 ? "option" : "options"}{" "}
                 shown.
-                {items.length > remaining
+                {items.length > remaining && (!condition || !currentRemaining)
                   ? remaining === 1
                     ? " Choose any one."
                     : ` Choose any ${remaining}.`

@@ -47,7 +47,7 @@ export type FeedEntry = FeedItemDto & {
   governorNeed?: {
     stage: GovernorOpportunityStageDto;
     remaining: number;
-    pending: number;
+    currentRemaining: number;
   };
 };
 

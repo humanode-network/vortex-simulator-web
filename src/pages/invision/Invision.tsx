@@ -267,7 +267,11 @@ const Invision: React.FC = () => {
                   value={governors.total}
                 />
                 <GlassyCompactMetric
-                  label="Active Governors"
+                  label={
+                    governors.activeEstimate
+                      ? "Estimated Active Governors"
+                      : "Active Governors"
+                  }
                   value={governors.active}
                 />
                 <GlassyCompactMetric
@@ -279,8 +283,12 @@ const Invision: React.FC = () => {
           </GlassyCompactGrid>
           {governors ? (
             <p className="m-0 text-xs text-muted">
-              Coverage shows how many current Governors are Active. Only
-              Governors on the opening roster are assessed this era.
+              {governors.activeEstimate === "snapshot"
+                ? "Coverage uses the saved era count, capped at the current Governor total."
+                : governors.activeEstimate === "bootstrap"
+                  ? "Until an era result is available, coverage assumes all current Governors are Active."
+                  : "Coverage shows how many current Governors are Active."}{" "}
+              Only Governors on the opening roster are assessed this era.
             </p>
           ) : null}
         </GlassySection>

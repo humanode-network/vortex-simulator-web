@@ -484,6 +484,7 @@ export type InvisionGovernanceStateDto = {
     era: number;
     total: number;
     active: number;
+    activeEstimate?: "snapshot" | "bootstrap";
     openingRoster: number | null;
   };
 };
@@ -620,6 +621,7 @@ export type GovernorOpportunityItemDto = {
   snapshotId?: string;
   recovered?: boolean;
   carriedCredit?: boolean;
+  creditOnly?: boolean;
   votingClosed?: boolean;
   votingRestricted?: boolean;
   awaitingTally?: boolean;

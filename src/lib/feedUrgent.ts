@@ -14,6 +14,7 @@ import {
   forecastGovernorTarget,
   GOVERNOR_OPPORTUNITY_STAGES,
   governorOpportunityToFeedItem,
+  governorAssessment,
 } from "./governorOpportunityUi";
 import type {
   FeedItemDto,
@@ -42,8 +43,7 @@ function nextOpportunityOffset(
 ) {
   if (
     !accounting ||
-    accounting.onEraRoster === false ||
-    accounting.bootstrapExempt ||
+    governorAssessment(accounting) !== "assessed" ||
     !unseenGovernorNeed(accounting, [])
   )
     return null;

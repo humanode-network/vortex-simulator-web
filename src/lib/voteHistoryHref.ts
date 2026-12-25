@@ -1,11 +1,18 @@
 import type { GovernorOpportunityItemDto } from "@/types/api";
 
-// Without a saved transition ID the vote route shows the whole read-only
-// Chamber history, so a newer milestone cannot be mistaken for this ballot.
+export function voteSnapshotHref(
+  proposalId: string,
+  stage: GovernorOpportunityItemDto["stage"],
+  snapshotId: string,
+) {
+  const route = stage === "pool" ? "pp" : "chamber";
+  const query = new URLSearchParams({ snapshotStage: stage, snapshotId });
+  return `/app/proposals/${encodeURIComponent(proposalId)}/${route}?${query}`;
+}
+
+// A stage can recur. Only link an occurrence to its own recorded transition.
 export function getVoteHistoryHref(item: GovernorOpportunityItemDto) {
-  const proposal = `/app/proposals/${encodeURIComponent(item.proposalId)}`;
-  if (item.stage === "pool") return `${proposal}/pp?snapshotStage=pool`;
-  const query = new URLSearchParams({ snapshotStage: "vote" });
-  if (item.snapshotId) query.set("snapshotId", item.snapshotId);
-  return `${proposal}/chamber?${query}`;
+  return item.closedAt && item.snapshotId
+    ? voteSnapshotHref(item.proposalId, item.stage, item.snapshotId)
+    : null;
 }

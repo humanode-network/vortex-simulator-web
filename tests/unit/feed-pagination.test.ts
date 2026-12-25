@@ -110,6 +110,7 @@ test("urgent continuation retains each stream's original scope and cursor", asyn
 
 function accounting(offset: number): GovernorOpportunityAccountingDto {
   return {
+    onEraRoster: true,
     exposureSeconds: 86400,
     activeGovernorReason: "missed_pool_requirement",
     pool: { raw: 4, accountable: 4, completed: 0, required: 4 },
@@ -192,6 +193,27 @@ for (const active of [true, false]) {
   });
 }
 
+test("an unconfirmed opening roster creates no urgent targets or pagination requests", async () => {
+  const data = { ...accounting(0), onEraRoster: undefined };
+  await withApi(
+    () => ({ items: [] }),
+    async (requests) => {
+      for (const forBadge of [true, false]) {
+        const page = await loadUrgentFeed({
+          ...input,
+          governorOpportunities: data,
+          forBadge,
+        });
+        expect(page.items).toHaveLength(0);
+        expect(page.hasMore).toBe(false);
+      }
+      expect(
+        requests.some((url) => url.pathname === "/api/my-governance"),
+      ).toBe(false);
+    },
+  );
+});
+
 test("urgent continuation includes later verified opportunities", async () => {
   await withApi(
     (url) =>
@@ -270,7 +292,10 @@ test("the badge counts categories, preserving referendum and Formation events as
         "/app/proposals/policy-1/pp",
         "/app/proposals/policy-0/pp",
       ]);
-      expect(groups[3]?.need).toMatchObject({ remaining: 1, pending: 2 });
+      expect(groups[3]?.need).toMatchObject({
+        remaining: 1,
+        currentRemaining: 0,
+      });
       const badge = await loadUrgentFeed({
         ...request,
         limit: 4,

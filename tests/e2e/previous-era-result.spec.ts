@@ -50,7 +50,7 @@ test("expanding the previous era explains a late ballot and links to the recorde
     const offset = Number(params.get("opportunityOffset"));
     offsets.push(offset);
     const item = offset
-      ? missed
+      ? { ...missed, snapshotId: "pool 1" }
       : {
           ...missed,
           occurrenceId: "milestone-1",
@@ -87,12 +87,76 @@ test("expanding the previous era explains a late ballot and links to the recorde
   await expect(details.getByText("No vote before the cutoff")).toBeVisible();
   await expect(details.getByRole("link").last()).toHaveAttribute(
     "href",
-    "/app/proposals/long-policy/pp?snapshotStage=pool",
+    "/app/proposals/long-policy/pp?snapshotStage=pool&snapshotId=pool+1",
   );
   expect(offsets).toEqual([0, 1]);
   expect(await details.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
+  const reads = new Set<string>();
+  await page.route("**/api/proposals/long-policy/**", (route) => {
+    const url = new URL(route.request().url());
+    reads.add(url.pathname + url.search);
+    const items = ["pool 1", "pool 2"].map((id) => ({
+      id,
+      actionId: "42",
+      title: `Recorded decision ${id}`,
+      timestamp: missed.closedAt,
+      snapshot: {
+        fromStage: "pool",
+        toStage: "vote",
+        metrics: [{ label: "Upvotes", value: "10" }],
+      },
+    }));
+    return route.fulfill({ json: { items } });
+  });
+  await details.getByRole("link").last().click();
+  await expect(page.getByText("Recorded decision pool 1")).toBeVisible();
+  await expect(page.getByText("Upvotes: 10")).toBeVisible();
+  await expect(page.getByText("Recorded decision pool 2")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", {
+      name: /Upvote|Downvote|Report action|Return to drafts/,
+    }),
+  ).toHaveCount(0);
+  expect([...reads]).toEqual([
+    "/api/proposals/long-policy/timeline?snapshotId=pool+1",
+  ]);
+});
+
+test("unfinished or unidentifiable records never open the live ballot or a different result", async ({
+  page,
+}) => {
+  const items = [
+    { ...missed, proposalTitle: "Pool across eras", closedAt: null },
+    {
+      ...missed,
+      occurrenceId: "earlier-chamber",
+      proposalTitle: "Unmatched earlier milestone",
+      stage: "vote",
+      proposalStage: "vote",
+    },
+  ];
+  await page.route(endpoint, (route) =>
+    route.fulfill({
+      json: {
+        viewerAddress: address,
+        result: { ...result, items, page: { ...result.page, limit: 20 } },
+      },
+    }),
+  );
+  await page.goto("/app/my-governance");
+  const summary = page.getByText("Era 3 result", { exact: true });
+  await summary.click();
+  const details = page.locator("details").filter({ has: summary });
+  await expect(details.getByText("Pool across eras")).toBeVisible();
+  await expect(details.getByText("Unmatched earlier milestone")).toBeVisible();
+  await expect(details.getByRole("link")).toHaveCount(0);
+  await page.getByText("Current era voting history", { exact: true }).click();
+  await expect(page.getByText(opportunities[1].proposalTitle)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: opportunities[1].proposalTitle }),
+  ).toHaveCount(0);
 });
 
 test("a previous result rejects a different era or wallet and keeps saved legacy totals on retry", async ({
