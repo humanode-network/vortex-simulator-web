@@ -33,9 +33,12 @@ test("Phase 89 static visual contract covers public entry routes", () => {
   );
 
   assert.match(landing, /Enter Vortex/);
-  assert.match(landing, /This is Vortex Simulator/);
-  assert.match(landing, /centralized-server app/);
-  assert.match(landing, /experimental development workflow/);
+  assert.match(landing, /Leave your feedback/);
+  assert.match(
+    landing,
+    /href="http:\/\/link\.humanode\.io\/chat\/vortex-simulator-feedback"/,
+  );
+  assert.doesNotMatch(landing, /This is Vortex Simulator|Disclaimer:/);
   assert.doesNotMatch(landing, /1 Human/);
   assert.doesNotMatch(landing, /1 Node/);
   assert.doesNotMatch(landing, /1 Vote/);
