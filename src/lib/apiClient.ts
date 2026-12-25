@@ -259,6 +259,7 @@ export type PoolVoteDirection = "up" | "down";
 export async function apiPoolVote(input: {
   proposalId: string;
   direction: PoolVoteDirection;
+  reconfirm?: true;
   expectedActorAddress?: string;
   idempotencyKey?: string;
 }): Promise<{
@@ -274,6 +275,7 @@ export async function apiPoolVote(input: {
     payload: {
       proposalId: input.proposalId,
       direction: input.direction,
+      reconfirm: input.reconfirm,
       expectedActorAddress: input.expectedActorAddress,
     },
     idempotencyKey: input.idempotencyKey,

@@ -13,6 +13,7 @@ type ProposalPoolRulesModalProps = {
   onOpenChange: (open: boolean) => void;
   open: boolean;
   pendingDirection: PoolVoteDirection | null;
+  reconfirm: boolean;
   rules: string[];
   submitting: boolean;
 };
@@ -26,6 +27,7 @@ export const ProposalPoolRulesModal: React.FC<ProposalPoolRulesModalProps> = ({
   onOpenChange,
   open,
   pendingDirection,
+  reconfirm,
   rules,
   submitting,
 }) => {
@@ -34,9 +36,11 @@ export const ProposalPoolRulesModal: React.FC<ProposalPoolRulesModalProps> = ({
   const confirmingDownvote = pendingDirection === "down";
   const confirmLabel = submitting
     ? "Submitting..."
-    : confirmingDownvote
-      ? "Confirm downvote"
-      : "Confirm upvote";
+    : reconfirm
+      ? "Confirm participation"
+      : confirmingDownvote
+        ? "Confirm downvote"
+        : "Confirm upvote";
 
   return (
     <Modal
@@ -64,6 +68,12 @@ export const ProposalPoolRulesModal: React.FC<ProposalPoolRulesModalProps> = ({
           </Button>
         </div>
         <div className="space-y-2 text-sm text-muted">
+          {reconfirm && (
+            <p className="font-medium text-text">
+              Keep your {confirmingDownvote ? "downvote" : "upvote"} and record
+              participation this era. This adds no second vote.
+            </p>
+          )}
           <ul className="list-disc space-y-1 pl-4">
             {rules.map((rule) => (
               <li key={rule}>{rule}</li>

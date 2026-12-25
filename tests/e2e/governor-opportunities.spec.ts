@@ -273,9 +273,7 @@ test("Governor opportunity accounting is explainable and server-filtered", async
   await expect(
     page.getByText("Pool votes this era", { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Era 3 result · Stable", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Era 3 result", { exact: true })).toBeVisible();
   await expect(
     page.getByText("Active Governor this era", { exact: true }),
   ).toBeVisible();
@@ -350,7 +348,7 @@ test("a failed refresh preserves the ledger and a later success clears the warni
     return route.fulfill({ json: data });
   });
   await page.goto("/app/my-governance");
-  const result = page.getByText("Era 3 result · Stable");
+  const result = page.getByText("Era 3 result");
   const warning = page.getByText(/Could not refresh My Governance/);
   await expect(result).toBeVisible();
   for (const failure of ["unavailable", "fallback"] as const) {
@@ -398,10 +396,11 @@ test("era 0 protects Active status and explains the exemption after rollover", a
   ).toBeVisible();
   await expect(page.getByText("Losing status", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Optional during era 0")).toHaveCount(2);
+  await expect(page.getByText("Projected status next era")).toHaveCount(0);
   await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
   era = 1;
   await page.clock.fastForward(61_000);
-  await expect(page.getByText("Era 0 result · Stable")).toBeVisible();
+  await expect(page.getByText("Era 0 result")).toBeVisible();
   await expect(
     page.getByText("Active Governor this era", { exact: true }),
   ).toBeVisible();
@@ -418,6 +417,7 @@ test("a Governor outside the opening roster can vote without an assessment", asy
   await installFixtures(page, false);
   await page.goto("/app/my-governance");
   await expect(page.getByText("No assessment", { exact: true })).toBeVisible();
+  await expect(page.getByText("Projected status next era")).toHaveCount(0);
   await expect(
     page.getByText("1 more vote needed", { exact: true }),
   ).toHaveCount(0);
@@ -482,7 +482,21 @@ test("the dashboard refreshes its result and cutoff at rollover and clears perso
   await page
     .getByLabel("Filter governing opportunities by stage")
     .selectOption("pool");
-  await expect(page.getByText("Era 5 result · Losing status")).toBeVisible();
+  await expect(page.getByText("Era 5 result")).toBeVisible();
+  await expect(
+    page.getByText("Missing qualification", { exact: true }),
+  ).toBeVisible();
+  const progress = page.getByRole("link", {
+    name: "Missing qualification. Open in Vortexopedia.",
+  });
+  await progress.hover();
+  await expect(
+    page
+      .locator(".hint-card")
+      .getByText("Missing qualification", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/Losing status/)).toHaveCount(0);
+  await page.mouse.move(0, 0);
   await expect(page.locator("main time")).toHaveAttribute(
     "datetime",
     deadlines[2],
@@ -683,6 +697,92 @@ test("loading another ledger page reconciles an earlier ballot recorded in anoth
   ).toHaveCount(7);
 });
 
+test("an empty era and two pending Pools have different projections before any vote is required", async ({
+  page,
+}) => {
+  await installFixtures(page);
+  let pending = 0;
+  await page.route(/\/api\/my-governance(\?.*)?$/, (route) => {
+    const data = governanceResponse(new URL(route.request().url()), true);
+    const empty = {
+      raw: 0,
+      accountable: 0,
+      required: 0,
+      completed: 0,
+      pending: 0,
+      pendingCompleted: 0,
+    };
+    const items = Array.from({ length: pending }, (_, index) => ({
+      ...opportunities[0],
+      proposalId: `p${index}`,
+      occurrenceId: `p${index}:pool`,
+      proposalTitle: `Open Pool ${index}`,
+      standingVote: index === 1,
+      accountable: false,
+      accountableAt: index
+        ? "2026-08-02T00:00:00.537Z"
+        : "2026-08-02T00:00:00.305Z",
+    }));
+    return route.fulfill({
+      json: {
+        ...data,
+        eraActivity: {
+          ...data.eraActivity,
+          completed: 0,
+          required: 0,
+          actions: [],
+        },
+        opportunityAccounting: {
+          ...data.opportunityAccounting,
+          snapshotId: `pools-${pending}`,
+          pool: { ...empty, raw: pending, pending },
+          chamber: empty,
+          items,
+          page: { ...data.opportunityAccounting.page, total: pending },
+        },
+      },
+    });
+  });
+  await page.goto("/app/my-governance");
+  const projection = page.getByRole("region", {
+    name: "Projected status next era",
+  });
+  const status = page.getByText("No requirements yet", { exact: true });
+  await expect(status).toBeVisible();
+  await expect(projection.getByText("Active", { exact: true })).toBeVisible();
+  await expect(
+    projection.getByText("No additional votes needed"),
+  ).toBeVisible();
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
+  pending = 2;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(projection.getByText("Inactive", { exact: true })).toBeVisible();
+  await expect(status).toBeVisible();
+  await expect(page.getByText("0 / 0", { exact: true })).toHaveCount(2);
+  await expect(
+    page.getByText(/If all count, you’ll need 1 more vote to reach 1/),
+  ).toBeVisible();
+  await expect(page.locator("#sidebar-urgent-count")).toHaveText(
+    "1 urgent feed item available",
+  );
+  await page.getByText("Review opportunity history", { exact: true }).click();
+  await expect(
+    page.getByText("Earlier vote on file", { exact: true }),
+  ).toBeVisible();
+  await page.goto("/app/feed");
+  const group = page.getByRole("region", {
+    name: "1 Pool vote needed if pending stages count",
+  });
+  await expect(
+    group.getByText("2 options shown. Choose any one."),
+  ).toBeVisible();
+  await expect(group.getByText("Open Pool 0", { exact: true })).toBeVisible();
+  await expect(group.getByText("Open Pool 1", { exact: true })).toBeVisible();
+  await expect(
+    group.getByText(/Keep or change it to record participation/),
+  ).toBeVisible();
+});
+
 test("two pending Pools surface one potential shortfall without changing current progress", async ({
   page,
 }) => {
@@ -720,19 +820,32 @@ test("two pending Pools surface one potential shortfall without changing current
   await expect(
     page.getByText(/If all count, you’ll need 1 more vote to reach 2/),
   ).toBeVisible();
-  await expect(page.getByText("Stable", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("On track to retain", { exact: true }),
+  ).toBeVisible();
+  const projection = page.getByRole("region", {
+    name: "Projected status next era",
+  });
+  await expect(projection.getByText("Inactive", { exact: true })).toBeVisible();
+  await expect(
+    projection.getByText("Still needed · 1 Pool · 0 Chamber"),
+  ).toBeVisible();
   await expect(page.locator("#sidebar-urgent-count")).toHaveText(
-    "2 urgent feed items available",
+    "1 urgent feed item available",
   );
   recorded = 1;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(
     page.getByText(/If all count, your recorded votes cover the target/),
   ).toBeVisible();
+  await expect(projection.getByText("Active", { exact: true })).toBeVisible();
+  await expect(
+    projection.getByText("No additional votes needed"),
+  ).toBeVisible();
   await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
 });
 
-test("a later pending credit leaves an earlier Pool visible until the Governor votes", async ({
+test("a later pending credit turns an earlier Pool into an optional backup", async ({
   page,
 }) => {
   await installFixtures(page, true, new Date("2026-08-01T23:59:00Z"));
@@ -777,18 +890,18 @@ test("a later pending credit leaves an earlier Pool visible until the Governor v
   });
   await page.goto("/app/my-governance");
   await expect(
-    page.getByText(/You could fall short if a later stage closes early/),
+    page.getByText(/your recorded votes cover the target of 1/),
   ).toBeVisible();
   await page.getByText("Review opportunity history", { exact: true }).click();
   await expect(
-    page.getByText("Vote before close", { exact: true }),
+    page.getByText("Optional backup", { exact: true }),
   ).toBeVisible();
-  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(1);
+  await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
   voted = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(
-    page.getByText("Vote before close", { exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByText("Optional backup", { exact: true })).toHaveCount(
+    0,
+  );
   await expect(page.locator("#sidebar-urgent-count")).toHaveCount(0);
 });
 

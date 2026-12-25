@@ -480,6 +480,12 @@ export type InvisionGovernanceStateDto = {
   summary?: string;
   drivers?: string[];
   metrics: InvisionGovernanceMetricDto[];
+  governors?: {
+    era: number;
+    total: number;
+    active: number;
+    openingRoster: number | null;
+  };
 };
 export type InvisionStabilityComponentDto = {
   label: string;
@@ -606,6 +612,7 @@ export type GovernorOpportunityItemDto = {
   accountable: boolean;
   canBecomeAccountable: boolean;
   participated: boolean;
+  standingVote?: boolean;
   votingClosed?: boolean;
   votingRestricted?: boolean;
   awaitingTally?: boolean;
@@ -944,6 +951,7 @@ export type PoolProposalPageDto = {
   poolGraceStartedAt?: string | null;
   poolGraceEndsAt?: string | null;
   viewerVote?: "up" | "down" | null;
+  viewerCanReconfirm?: boolean;
   attentionQuorum: number;
   activeGovernors: number;
   upvoteFloor: number;
@@ -966,6 +974,7 @@ export type PoolProposalPageDto = {
     quorumThreshold: {
       stage: "pool";
       denominator: number;
+      snapshotActiveGovernors?: number;
       source: "snapshot" | "fallback";
       snapshotEra: number | null;
       snapshotCapturedAt: string | null;

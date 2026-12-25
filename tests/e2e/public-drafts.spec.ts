@@ -780,9 +780,9 @@ test("My Drafts keeps private and public drafts together and toggles visibility"
   const activeGovernorRow = page.locator(".sidebar__identityRow", {
     has: page.getByText("Active governor", { exact: true }),
   });
-  await expect(governorRow.getByText("Active", { exact: true })).toBeVisible();
+  await expect(governorRow.getByText("Member", { exact: true })).toBeVisible();
   await expect(
-    activeGovernorRow.getByText("Not active", { exact: true }),
+    activeGovernorRow.getByText("Inactive", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(privateDraft.title, { exact: true }),

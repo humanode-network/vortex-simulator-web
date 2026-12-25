@@ -1,6 +1,5 @@
 import type {
   ActiveGovernorReasonDto,
-  FeedItemDto,
   GovernorOpportunityAccountingDto,
   GovernorOpportunityExclusionReasonDto,
   GovernorOpportunityItemDto,
@@ -11,6 +10,7 @@ import type {
 import type { GlassyStatusTone } from "@/components/GlassySection";
 import { formatChamberLabel } from "@/lib/chamberUi";
 import { formatDateTime } from "@/lib/dateTime";
+import type { FeedEntry } from "@/lib/feedUi";
 import { getProposalHrefForStage } from "@/lib/proposalListUi";
 
 export const GOVERNOR_OPPORTUNITY_STAGES: ReadonlyArray<{
@@ -131,25 +131,22 @@ export function forecastGovernorTarget(
   };
 }
 
-// A later pending vote may never mature. Keep earlier opportunities
-// actionable until the last shortfall identified by the server.
+// Any ballot can cover an outstanding target, including an already counted
+// stage when pending stages would raise the requirement.
 function assessOpportunity(
   item: GovernorOpportunityItemDto,
   targets?: OpportunityTargets,
 ) {
   const exempt = targets?.onEraRoster === false || targets?.bootstrapExempt;
   const category = item.stage === "pool" ? targets?.pool : targets?.chamber;
-  const forecast =
-    category && !item.accountable ? forecastGovernorTarget(category, 1) : null;
-  const met = forecast
-    ? forecast.remaining === 0 &&
-      (!forecast.lastPendingShortfallAt ||
-        item.accountableAt > forecast.lastPendingShortfallAt)
-    : Boolean(category && category.completed >= category.required);
+  const forecast = category
+    ? forecastGovernorTarget(category, item.accountable ? 0 : 1)
+    : null;
+  const met = Boolean(category && category.completed >= category.required);
   const actionable =
     item.state === "available" &&
     !exempt &&
-    !met &&
+    forecast?.remaining !== 0 &&
     !item.votingClosed &&
     !item.votingRestricted &&
     !item.awaitingTally &&
@@ -244,7 +241,19 @@ function describeOpportunity(
         tone: "neutral",
       };
     }
-    if (met) {
+    if (forecast?.remaining === 0) {
+      const backup =
+        (item.accountable && !met) ||
+        (forecast.lastPendingShortfallAt &&
+          item.accountableAt <= forecast.lastPendingShortfallAt);
+      if (backup) {
+        return {
+          label: "Optional backup",
+          detail:
+            "Your recorded votes cover the projected target. You can also vote here in case a pending vote never earns credit.",
+          tone: "neutral",
+        };
+      }
       return {
         label: "Optional vote",
         detail: item.accountable
@@ -253,18 +262,20 @@ function describeOpportunity(
         tone: "ok",
       };
     }
-    if (forecast?.remaining === 0) {
+    if (item.standingVote) {
       return {
-        label: "Vote before close",
+        label: "Earlier vote on file",
         detail:
-          "A later vote may never earn credit if its stage closes early. Voting here before this ballot closes can protect your Active status.",
+          "Your earlier vote counts in the Pool tally. Keep or change it to record participation this era.",
         tone: "warn",
       };
     }
     return {
       label: item.accountable ? "Counts toward target" : "Exposure building",
       detail: item.accountable
-        ? "A vote here counts toward your target. You can choose any counted stage in this category."
+        ? met
+          ? "A vote here earns credit now and can cover a higher target if pending stages count."
+          : "A vote here counts toward your target. You can choose any counted stage in this category."
         : "You can vote now. The stage and your vote will count if it reaches its exposure period.",
       tone: item.accountable ? "warn" : state.tone,
     };
@@ -359,15 +370,10 @@ export function isOutstandingGovernorOpportunity(
 export function governorOpportunityToFeedItem(
   item: GovernorOpportunityItemDto,
   targets?: OpportunityTargets,
-): FeedItemDto {
+): FeedEntry {
   const assessment = assessOpportunity(item, targets);
   const { actionable, forecast } = assessment;
   const state = describeOpportunity(item, assessment);
-  const voteType = item.stage === "pool" ? "Pool" : "Chamber";
-  const detail =
-    actionable && forecast && forecast.pending > 1 && forecast.remaining > 0
-      ? `If all ${forecast.pending} pending stages count, you’ll need ${forecast.remaining} more ${voteType} ${forecast.remaining === 1 ? "vote" : "votes"}. You can vote now.`
-      : state.detail;
   const timing =
     actionable && !item.accountable
       ? ` Exposure is due at ${formatDateTime(item.accountableAt)}.`
@@ -381,7 +387,16 @@ export function governorOpportunityToFeedItem(
     ]),
     stage: item.stage,
     summaryPill: state.label,
-    summary: `${detail}${timing}`,
+    summary: `${state.detail}${timing}`,
+    ...(actionable && forecast
+      ? {
+          governorNeed: {
+            stage: item.stage,
+            remaining: forecast.remaining,
+            pending: forecast.pending,
+          },
+        }
+      : {}),
     actionable,
     ctaPrimary: "Open proposal",
     href: getProposalHrefForStage(item.proposalId, item.proposalStage),

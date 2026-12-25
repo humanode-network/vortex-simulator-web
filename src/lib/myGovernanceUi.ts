@@ -119,6 +119,8 @@ export function governingStatusForCategories(
     GovernorOpportunitySummaryDto,
     "completed" | "required"
   >[],
+  active: boolean | undefined,
+  activeEras = 0,
 ) {
   if (!categories.length) return null;
   let required = 0;
@@ -129,10 +131,32 @@ export function governingStatusForCategories(
     completed += category.completed;
     fulfilled += Math.min(category.completed, category.required);
   }
-  return governingStatusForProgress(
+  if (!required)
+    return { label: "No requirements yet", termId: "governing_threshold" };
+  const status = governingStatusForProgress(
     fulfilled === required ? completed : fulfilled,
     required,
   );
+  // The stored bands describe participation. Only a current Active Governor
+  // can lose that status. A failed assessment alone cannot establish
+  // that someone has previously held Active status.
+  switch (status.label) {
+    case "Stable":
+      return {
+        ...status,
+        label: active
+          ? "On track to retain"
+          : active === false && activeEras > 0
+            ? "On track to regain"
+            : "On track to qualify",
+      };
+    case "At risk":
+      return active ? status : { ...status, label: "Unlikely to qualify" };
+    case "Losing status":
+      return active ? status : { ...status, label: "Missing qualification" };
+    default:
+      return status;
+  }
 }
 
 export const formatDayHourMinute = (

@@ -38,19 +38,13 @@ export function GovernorOpportunitySummaryTile({
           {forecast.pending} pending{" "}
           {forecast.pending === 1 ? "stage" : "stages"} · {forecast.recorded}{" "}
           {forecast.recorded === 1 ? "vote" : "votes"} recorded.{" "}
-          {forecast.remaining === 0 && forecast.lastPendingShortfallAt ? (
-            <strong className="text-text">
-              You could fall short if a later stage closes early. Check the
-              earlier ballots below.
-            </strong>
-          ) : (
-            <>
-              {forecast.pending === 1 ? "If it counts" : "If all count"},{" "}
-              {forecast.remaining === 0
-                ? "your recorded votes cover the target."
-                : `you’ll need ${forecast.remaining} more ${forecast.remaining === 1 ? "vote" : "votes"} to reach ${forecast.required}.`}
-            </>
-          )}
+          {forecast.pending === 1 ? "If it counts" : "If all count"},{" "}
+          {forecast.remaining === 0
+            ? `your recorded votes cover the target of ${forecast.required}.`
+            : `you’ll need ${forecast.remaining} more ${forecast.remaining === 1 ? "vote" : "votes"} to reach ${forecast.required}.`}
+          {forecast.remaining === 0 && forecast.lastPendingShortfallAt
+            ? " An earlier ballot can serve as an optional backup if a later stage closes early."
+            : null}
         </p>
       ) : null}
       <div className="grid grid-cols-2 gap-2 text-center text-xs text-muted">

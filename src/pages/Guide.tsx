@@ -359,17 +359,16 @@ const Guide: React.FC = () => {
               subtitle="A single stream of what’s happening across governance."
             >
               <p>
-                The Feed is the fastest way to understand the current “shape” of
-                governance: active proposals, court cases, and threads.
+                Use the Feed to review proposals, court cases, and discussions.
               </p>
               <ul className="list-disc space-y-2 pl-5">
                 <li>
-                  Open an item to see the important stats for its type (pool /
-                  vote / formation / court / thread).
+                  Urgent groups ballots by the target they can help you meet. If
+                  you need one Pool vote and see two choices, pick either
+                  proposal. Each group adds one item to the badge.
                 </li>
                 <li>
-                  Use it as your “home radar”: what needs attention, what’s
-                  live, what’s ending soon.
+                  Expand a proposal to see the tally and the voting window.
                 </li>
               </ul>
             </GuideSection>
@@ -471,17 +470,20 @@ const Guide: React.FC = () => {
               subtitle="Your tier, eligibility, and what you need to do next."
             >
               <p>
-                This page is your personal governance dashboard: your current
-                status, progress, and what actions unlock proposition rights.
+                Your previous assessment determines your current Active status.
+                This era’s Pool and Chamber votes determine your next
+                assessment.
               </p>
               <ul className="list-disc space-y-2 pl-5">
                 <li>
-                  The status label is explained via hints so you understand what
-                  “At risk” means and how to move to “Stable” or “Ahead”.
+                  Progress uses votes that already count. The projection also
+                  includes pending stages and assumes they stay open long enough
+                  to count.
                 </li>
                 <li>
-                  “My chambers” shows the chambers you belong to (mirrors the
-                  chamber cards style).
+                  Review opportunity history to see which votes earned credit
+                  and which ballots are still open. An optional backup can help
+                  if a pending stage closes early.
                 </li>
               </ul>
             </GuideSection>

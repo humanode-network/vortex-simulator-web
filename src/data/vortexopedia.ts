@@ -1478,6 +1478,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     short:
       "You have met both current targets exactly, including when both targets are zero.",
     long: [
+      "My Governance shows “On track to retain” for Active Governors and “On track to regain” for inactive Governors. A first assessment uses “On track to qualify”. When both targets are zero, it shows “No requirements yet”.",
       "Your progress can change as more stages qualify. Meeting both targets at era close earns Active status for the next era.",
     ],
     tags: ["status", "governance", "threshold", "governor", "activity"],
@@ -1500,8 +1501,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Vortex Simulator Phase 98",
-    updated: "2026-12-22",
+    source: "Vortex Simulator Phase 99",
+    updated: "2026-12-25",
   },
   {
     ref: 53,
@@ -1545,6 +1546,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     short:
       "You have completed at least 55% but less than 75% of the current requirements.",
     long: [
+      "My Governance shows “At risk” for Active Governors and “Unlikely to qualify” for other Governors in this band. These labels describe current progress. You can still meet the targets before era close.",
       "Progress counts credits up to each category’s target. Check which category is short in My Governance.",
       "If either target remains unmet at era close, you will be inactive next era.",
     ],
@@ -1568,8 +1570,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Vortex Simulator Phase 98",
-    updated: "2026-12-22",
+    source: "Vortex Simulator Phase 99",
+    updated: "2026-12-25",
   },
   {
     ref: 55,
@@ -1578,6 +1580,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     category: "governance",
     short: "You have completed less than 55% of the current requirements.",
     long: [
+      "My Governance shows “Losing status” for Active Governors and “Missing qualification” for other Governors in this band.",
       "This label describes progress in the current era. Your Active status for this era comes from the previous assessment.",
       "Each category contributes only up to its target. Meet both by era close to earn Active status for the next era.",
     ],
@@ -1601,8 +1604,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Vortex Simulator Phase 98",
-    updated: "2026-12-22",
+    source: "Vortex Simulator Phase 99",
+    updated: "2026-12-25",
   },
   {
     ref: 56,

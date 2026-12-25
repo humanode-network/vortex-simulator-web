@@ -8,7 +8,7 @@ import {
 } from "react";
 
 import { toTimestampMs } from "@/lib/dateTime";
-import { feedItemKey } from "@/lib/feedUi";
+import { feedItemKey, type FeedEntry } from "@/lib/feedUi";
 import { loadUrgentFeed, type UrgentFeedContinuation } from "@/lib/feedUrgent";
 import {
   buildFeedRequestForScope,
@@ -17,10 +17,7 @@ import {
 } from "@/lib/feedScopeRouting";
 import type { FeedScope } from "@/lib/feedScopeRouting";
 import { apiFeed } from "@/lib/apiClient";
-import type {
-  FeedItemDto,
-  GovernorOpportunityAccountingDto,
-} from "@/types/api";
+import type { GovernorOpportunityAccountingDto } from "@/types/api";
 
 type UseFeedItemsInput = {
   address: string | null | undefined;
@@ -43,7 +40,7 @@ export function useFeedItems({
   onLoadError,
   pageSize,
 }: UseFeedItemsInput) {
-  const [feedItems, setFeedItems] = useState<FeedItemDto[] | null>(null);
+  const [feedItems, setFeedItems] = useState<FeedEntry[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [urgentContinuation, setUrgentContinuation] =

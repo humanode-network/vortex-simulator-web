@@ -1,7 +1,7 @@
 import { addressesReferToSameIdentity } from "@/lib/addressIdentity";
 import { toTimestampMs } from "@/lib/dateTime";
 import { hasReferendumRoute, proposalIdFromHref } from "@/lib/proposalRoutes";
-import type { FeedItemDto } from "@/types/api";
+import type { FeedItemDto, GovernorOpportunityStageDto } from "@/types/api";
 
 export { hasFinishedRoute, proposalIdFromHref } from "@/lib/proposalRoutes";
 
@@ -43,6 +43,33 @@ export const factionIdFromHref = (href?: string) => {
 export const feedItemKey = (item: FeedItemDto) =>
   `${item.id}|${item.stage}|${item.timestamp}|${item.href ?? ""}`;
 
+export type FeedEntry = FeedItemDto & {
+  governorNeed?: {
+    stage: GovernorOpportunityStageDto;
+    remaining: number;
+    pending: number;
+  };
+};
+
+// Keep pagination and expansion keyed to individual ballots. The badge and
+// visible groups count each outstanding category once, regardless of choices.
+export function groupFeedItems(entries: FeedEntry[]) {
+  const groups = new Map<string, FeedEntry[]>();
+  for (const entry of entries) {
+    const key = entry.governorNeed
+      ? `governor:${entry.governorNeed.stage}`
+      : feedItemKey(entry);
+    const group = groups.get(key);
+    if (group) group.push(entry);
+    else groups.set(key, [entry]);
+  }
+  return [...groups].map(([key, items]) => ({
+    key,
+    items,
+    need: items[0]!.governorNeed,
+  }));
+}
+
 export const urgentEntityKey = (item: FeedItemDto) => {
   const proposalId = proposalIdFromHref(item.href);
   if (proposalId) return `proposal:${proposalId}`;
@@ -67,14 +94,14 @@ function isUrgentEvent(item: FeedItemDto, viewerAddress?: string) {
 
 export function toGovernorAwareUrgentItems(input: {
   eventItems: FeedItemDto[];
-  verifiedOpportunityItems: FeedItemDto[];
+  verifiedOpportunityItems: FeedEntry[];
   viewerAddress?: string;
-}): FeedItemDto[] {
+}): FeedEntry[] {
   const byEntity = new Map<
     string,
-    { item: FeedItemDto; verified: boolean; time: number }
+    { item: FeedEntry; verified: boolean; time: number }
   >();
-  function add(item: FeedItemDto, verified: boolean) {
+  function add(item: FeedEntry, verified: boolean) {
     if (item.actionable !== true) return;
     if (!verified && !isUrgentEvent(item, input.viewerAddress)) return;
     const key = urgentEntityKey(item);

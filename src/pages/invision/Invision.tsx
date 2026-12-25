@@ -200,6 +200,7 @@ const Invision: React.FC = () => {
   const secondaryGovernanceMetrics = (
     invision?.governanceState.metrics ?? []
   ).slice(3);
+  const governors = invision?.governanceState.governors;
 
   return (
     <div className="flex flex-col gap-5">
@@ -249,7 +250,7 @@ const Invision: React.FC = () => {
         </GlassyCompactGrid>
       </GlassySection>
 
-      {secondaryGovernanceMetrics.length > 0 ? (
+      {secondaryGovernanceMetrics.length > 0 || governors ? (
         <GlassySection title="Governance signals">
           <GlassyCompactGrid className="lg:grid-cols-3">
             {secondaryGovernanceMetrics.map((metric) => (
@@ -259,7 +260,29 @@ const Invision: React.FC = () => {
                 value={metric.value}
               />
             ))}
+            {governors ? (
+              <>
+                <GlassyCompactMetric
+                  label="Total Governors"
+                  value={governors.total}
+                />
+                <GlassyCompactMetric
+                  label="Active Governors"
+                  value={governors.active}
+                />
+                <GlassyCompactMetric
+                  label={`Era ${governors.era} opening roster`}
+                  value={governors.openingRoster ?? "Unavailable"}
+                />
+              </>
+            ) : null}
           </GlassyCompactGrid>
+          {governors ? (
+            <p className="m-0 text-xs text-muted">
+              Coverage shows how many current Governors are Active. Only
+              Governors on the opening roster are assessed this era.
+            </p>
+          ) : null}
         </GlassySection>
       ) : null}
 

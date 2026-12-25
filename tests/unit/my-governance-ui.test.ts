@@ -106,24 +106,58 @@ test("governingStatusTermId maps labels to glossary term ids", () => {
 
 test("live governing status caps surplus votes separately for Pool and chamber", () => {
   const status = (pool: number, chamber: number, required = 1) =>
-    governingStatusForCategories([
-      { completed: pool, required },
-      { completed: chamber, required },
-    ])?.label;
+    governingStatusForCategories(
+      [
+        { completed: pool, required },
+        { completed: chamber, required },
+      ],
+      true,
+    )?.label;
   expect(status(0, 2)).toBe("Losing status");
   expect(status(4, 0)).toBe("Losing status");
-  expect(status(1, 1)).toBe("Stable");
+  expect(status(1, 1)).toBe("On track to retain");
   expect(status(1, 2)).toBe("Ahead");
-  expect(status(0, 0, 0)).toBe("Stable");
+  expect(status(0, 0, 0)).toBe("No requirements yet");
   expect(status(4, 1, 2)).toBe("Falling behind");
   expect(status(4, 1, 3)).toBe("At risk");
-  expect(governingStatusForCategories([])).toBeNull();
+  expect(governingStatusForCategories([], undefined)).toBeNull();
   expect(
-    governingStatusForCategories([
-      { completed: 0, required: 0 },
-      { completed: 1, required: 1 },
-    ])?.label,
-  ).toBe("Stable");
+    governingStatusForCategories(
+      [
+        { completed: 0, required: 0 },
+        { completed: 1, required: 1 },
+      ],
+      false,
+      1,
+    )?.label,
+  ).toBe("On track to regain");
+  expect(
+    governingStatusForCategories([{ completed: 1, required: 1 }], false, 0)
+      ?.label,
+  ).toBe("On track to qualify");
+});
+
+test("live progress describes qualification without implying an inactive Governor can lose status", () => {
+  const status = (done: number, active: boolean | undefined, required = 5) =>
+    governingStatusForCategories([{ completed: done, required }], active, 2)
+      ?.label;
+  expect(status(5, undefined)).toBe("On track to qualify");
+  expect(status(0, undefined)).toBe("Missing qualification");
+  expect(status(0, false, 0)).toBe("No requirements yet");
+  expect([2, 3, 4, 5, 6].map((done) => status(done, false))).toEqual([
+    "Missing qualification",
+    "Unlikely to qualify",
+    "Falling behind",
+    "On track to regain",
+    "Ahead",
+  ]);
+  expect([2, 3, 4, 5, 6].map((done) => status(done, true))).toEqual([
+    "Losing status",
+    "At risk",
+    "Falling behind",
+    "On track to retain",
+    "Ahead",
+  ]);
 });
 
 test("formatDayHourMinute formats time left", () => {
@@ -485,8 +519,11 @@ test("pending stages forecast combined exposure across the entire category", () 
   const forecast = forecastGovernorTarget(pool);
   expect(forecast).toMatchObject({ required: 2, remaining: 1 });
   expect(
-    governorOpportunityToFeedItem(pending, { ...targets, pool }).summary,
-  ).toContain("you’ll need 1 more Pool vote.");
+    governorOpportunityToFeedItem(pending, { ...targets, pool }).governorNeed,
+  ).toEqual({ stage: "pool", remaining: 1, pending: 2 });
+  expect(
+    governorOpportunityToFeedItem(openPool, { ...targets, pool }).governorNeed,
+  ).toEqual({ stage: "pool", remaining: 1, pending: 2 });
   expect(isOutstandingGovernorOpportunity(pending, { ...targets, pool })).toBe(
     true,
   );
@@ -501,10 +538,12 @@ test("pending stages forecast combined exposure across the entire category", () 
   expect(
     getGovernorOpportunityStateCopy(pending, { ...targets, pool: voted }).label,
   ).toBe("Optional vote");
-  expect(governingStatusForCategories([pool])?.label).toBe("Stable");
+  expect(governingStatusForCategories([pool], true)?.label).toBe(
+    "On track to retain",
+  );
 });
 
-test("only ballots early enough to cover a pending shortfall are urgent", () => {
+test("an earlier ballot is an optional backup when pending votes cover the forecast", () => {
   const early = { ...openPool, accountable: false };
   const late = { ...early, accountableAt: "2026-08-26T06:00:00.000Z" };
   const risk = {
@@ -519,12 +558,15 @@ test("only ballots early enough to cover a pending shortfall are urgent", () => 
       lastPendingShortfallAt: early.accountableAt,
     },
   };
-  expect(isOutstandingGovernorOpportunity(early, risk)).toBe(true);
+  expect(isOutstandingGovernorOpportunity(early, risk)).toBe(false);
   expect(governorOpportunityToFeedItem(early, risk)).toMatchObject({
-    actionable: true,
-    summaryPill: "Vote before close",
-    summary: expect.stringContaining("later vote"),
+    actionable: false,
+    summaryPill: "Optional backup",
+    summary: expect.stringContaining("cover the projected target"),
   });
+  expect(governorOpportunityToFeedItem(late, risk).summaryPill).toBe(
+    "Optional vote",
+  );
   expect(isOutstandingGovernorOpportunity(late, risk)).toBe(false);
   expect(
     isOutstandingGovernorOpportunity(early, { ...risk, bootstrapExempt: true }),
@@ -538,6 +580,27 @@ test("only ballots early enough to cover a pending shortfall are urgent", () => 
   expect(
     isOutstandingGovernorOpportunity({ ...early, awaitingTally: true }, risk),
   ).toBe(false);
+});
+
+test("a pending ballot can cover an existing shortfall without prematurely changing current progress", () => {
+  const pool = {
+    raw: 3,
+    accountable: 2,
+    required: 1,
+    completed: 0,
+    pending: 1,
+    pendingCompleted: 1,
+  };
+  expect(governingStatusForCategories([pool], false)?.label).toBe(
+    "Missing qualification",
+  );
+  expect(forecastGovernorTarget(pool).remaining).toBe(0);
+  expect(
+    governorOpportunityToFeedItem(openPool, { ...targets, pool }),
+  ).toMatchObject({
+    actionable: false,
+    summaryPill: "Optional backup",
+  });
 });
 
 test("current restrictions and pending tallies suppress prompts without treating a ballot as missed", () => {

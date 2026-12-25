@@ -20,6 +20,7 @@ import { ActiveGovernorResult } from "./ActiveGovernorResult";
 import { GovernorOpportunitySummaryTile } from "./GovernorOpportunitySummaryTile";
 
 type MyGovernanceThresholdCardProps = {
+  activeEras?: number;
   eraActivity: GetMyGovernanceResponse["eraActivity"] | undefined;
   eraEndsAt?: string;
   rollup: GetMyGovernanceResponse["rollup"];
@@ -39,6 +40,7 @@ function formatEraActionLabel(label: string): string {
 }
 
 export function MyGovernanceThresholdCard({
+  activeEras,
   eraActivity,
   eraEndsAt,
   onFilterOpportunities,
@@ -69,7 +71,11 @@ export function MyGovernanceThresholdCard({
   const status =
     outsideRoster || bootstrap
       ? null
-      : governingStatusForCategories(categories.map(({ summary }) => summary));
+      : governingStatusForCategories(
+          categories.map(({ summary }) => summary),
+          rollup?.isActiveNextEra,
+          activeEras,
+        );
 
   return (
     <GlassySection
@@ -122,7 +128,9 @@ export function MyGovernanceThresholdCard({
             label="Progress this era"
             value={
               status ? (
-                <HintLabel termId={status.termId}>{status.label}</HintLabel>
+                <HintLabel termId={status.termId} title={status.label}>
+                  {status.label}
+                </HintLabel>
               ) : outsideRoster ? (
                 "No assessment"
               ) : bootstrap ? (
@@ -133,6 +141,12 @@ export function MyGovernanceThresholdCard({
             }
           />
         </div>
+        {opportunityAccounting ? (
+          <ActiveGovernorResult
+            accounting={opportunityAccounting}
+            rollup={rollup}
+          />
+        ) : null}
         {!outsideRoster && categories.length > 0 ? (
           <div className="grid gap-3 sm:grid-cols-2">
             {categories.map(({ label, summary }) => (
@@ -146,19 +160,13 @@ export function MyGovernanceThresholdCard({
           </div>
         ) : null}
         {opportunityAccounting ? (
-          <>
-            <ActiveGovernorResult
-              reason={opportunityAccounting.activeGovernorReason}
-              rollup={rollup}
-            />
-            <GovernorOpportunityLedger
-              accounting={opportunityAccounting}
-              error={opportunityError}
-              loading={opportunityLoading}
-              onFilter={onFilterOpportunities}
-              onLoadMore={onLoadMoreOpportunities}
-            />
-          </>
+          <GovernorOpportunityLedger
+            accounting={opportunityAccounting}
+            error={opportunityError}
+            loading={opportunityLoading}
+            onFilter={onFilterOpportunities}
+            onLoadMore={onLoadMoreOpportunities}
+          />
         ) : null}
       </div>
     </GlassySection>

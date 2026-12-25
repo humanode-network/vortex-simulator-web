@@ -5,9 +5,14 @@ import {
   FEED_MAX_PAGE_SIZE,
   FEED_MIN_PAGE_SIZE,
 } from "./feedScopeRouting";
-import { toGovernorAwareUrgentItems } from "./feedUi";
+import {
+  groupFeedItems,
+  toGovernorAwareUrgentItems,
+  type FeedEntry,
+} from "./feedUi";
 import {
   forecastGovernorTarget,
+  GOVERNOR_OPPORTUNITY_STAGES,
   governorOpportunityToFeedItem,
 } from "./governorOpportunityUi";
 import type {
@@ -38,17 +43,10 @@ function nextOpportunityOffset(
   if (
     !accounting ||
     accounting.onEraRoster === false ||
-    accounting.bootstrapExempt
+    accounting.bootstrapExempt ||
+    !unseenGovernorNeed(accounting, [])
   )
     return null;
-  const satisfied = [accounting.pool, accounting.chamber].every(
-    (category) =>
-      category.pending !== undefined &&
-      category.completed >= category.required &&
-      !category.lastPendingShortfallAt &&
-      forecastGovernorTarget(category).remaining === 0,
-  );
-  if (satisfied) return null;
   const offset = accounting.page.offset + accounting.items.length;
   return accounting.items.length > 0 && offset < accounting.page.total
     ? offset
@@ -132,18 +130,40 @@ export async function loadFeedViewer(
   };
 }
 
+// A badge only needs one eligible choice per unmet category. Even 50 Pool
+// choices say nothing about whether a Chamber action is on a later page.
+function unseenGovernorNeed(
+  accounting: GovernorOpportunityAccountingDto | null,
+  entries: FeedEntry[],
+) {
+  if (!accounting) return false;
+  return GOVERNOR_OPPORTUNITY_STAGES.some(({ value, summaryKey }) => {
+    const category = accounting[summaryKey];
+    return (
+      (category.pending === undefined ||
+        forecastGovernorTarget(category).remaining > 0) &&
+      !entries.some((entry) => entry.governorNeed?.stage === value)
+    );
+  });
+}
+
 export async function loadUrgentFeed(input: {
   address?: string;
   chambers: string[];
   limit: number;
   governorOpportunities: GovernorOpportunityAccountingDto | null;
   continuation?: UrgentFeedContinuation;
-  fillOpportunityPages?: boolean;
+  forBadge?: boolean;
 }) {
+  // The Feed pages through individual ballots. The badge counts targets.
+  const visible = (source: UrgentFeedContinuation) => {
+    const items = urgentItems(source, input.address);
+    return input.forBadge
+      ? groupFeedItems(items).map((group) => group.items[0]!)
+      : items;
+  };
   let continuation = input.continuation;
-  let available = continuation
-    ? urgentItems(continuation, input.address)
-    : null;
+  let entries = continuation ? visible(continuation) : null;
   if (!continuation) {
     const requests = buildUrgentFeedRequests({
       address: input.address,
@@ -164,7 +184,7 @@ export async function loadUrgentFeed(input: {
       accounting: input.governorOpportunities,
       opportunityOffset: nextOpportunityOffset(input.governorOpportunities),
     };
-  } else if (available && available.length < input.limit) {
+  } else if (entries && entries.length < input.limit) {
     const previous = continuation;
     const [streams, opportunities] = await Promise.all([
       Promise.all(
@@ -192,17 +212,18 @@ export async function loadUrgentFeed(input: {
       accounting: opportunities.accounting,
       opportunityOffset: opportunities.opportunityOffset,
     };
-    available = null;
+    entries = null;
   }
-  available ??= urgentItems(continuation, input.address);
-  // A page of "available" ballots can be entirely optional. The badge has
-  // no Load more control, so fill its count from later opportunity pages
-  // without repeatedly downloading unrelated event streams.
+  entries ??= visible(continuation);
+  // An "available" ballot can be optional or restricted. Continue only
+  // through the current snapshot and allow one restart if that view changes.
   let restarted = false;
   while (
     continuation.opportunityOffset !== null &&
-    (available.length === 0 ||
-      (input.fillOpportunityPages && available.length < input.limit))
+    (input.forBadge
+      ? entries.length < input.limit &&
+        unseenGovernorNeed(continuation.accounting, entries)
+      : entries.length === 0)
   ) {
     const next = await nextGovernorPage(continuation, input.address);
     if (
@@ -216,14 +237,16 @@ export async function loadUrgentFeed(input: {
       restarted = true;
     }
     continuation = { ...continuation, ...next };
-    available = urgentItems(continuation, input.address);
+    entries = visible(continuation);
   }
   const hasMore =
-    available.length > input.limit ||
+    entries.length > input.limit ||
     continuation.streams.some((stream) => Boolean(stream.cursor)) ||
-    continuation.opportunityOffset !== null;
+    (continuation.opportunityOffset !== null &&
+      (!input.forBadge ||
+        unseenGovernorNeed(continuation.accounting, entries)));
   return {
-    items: available.slice(0, input.limit),
+    items: entries.slice(0, input.limit),
     hasMore,
     continuation: hasMore ? continuation : null,
   };
