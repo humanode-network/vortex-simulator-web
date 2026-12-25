@@ -32,7 +32,11 @@ const Proposals: React.FC = () => {
     DEFAULT_PROPOSAL_LIST_FILTERS,
   );
 
-  const detailPages = useProposalStageDetails(expanded, proposalData);
+  const detailPages = useProposalStageDetails(
+    expanded,
+    proposalData,
+    setProposalData,
+  );
 
   useEffect(() => {
     let active = true;

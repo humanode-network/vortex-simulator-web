@@ -1,10 +1,11 @@
+import { getPoolStats, type PoolStatsInput } from "@/lib/ballotStats";
 import { proposalFormationSummaryStats } from "@/lib/proposalUi";
+import { hasFinishedRoute } from "@/lib/proposalRoutes";
 import { toTimestampMs } from "@/lib/dateTime";
 import type {
   ChamberProposalPageDto,
   ProposalListItemDto,
   ProposalStatDto,
-  PoolProposalPageDto,
 } from "@/types/api";
 import type { ProposalStage } from "@/types/stages";
 
@@ -20,16 +21,6 @@ export type ProposalListFilterConfigField = {
   label: string;
   options: { value: string; label: string }[];
 };
-
-type PoolStatsInput = Pick<
-  PoolProposalPageDto,
-  | "activeGovernors"
-  | "attentionQuorum"
-  | "downvotes"
-  | "thresholdContext"
-  | "upvoteFloor"
-  | "upvotes"
->;
 
 type ChamberStatsInput = Pick<
   ChamberProposalPageDto,
@@ -119,10 +110,6 @@ export function isEndedProposal(proposal: ProposalListItemDto): boolean {
     proposal.summaryPill === "Finished" ||
     proposal.summaryPill === "Failed"
   );
-}
-
-export function hasFinishedRoute(href?: string): boolean {
-  return Boolean(href?.includes("/finished"));
 }
 
 function proposalMatchesSearchTerm(
@@ -226,75 +213,20 @@ export function getProposalListFilterConfig(
 }
 
 export function getPoolProposalListStats(poolPage: PoolStatsInput) {
-  const activeGovernors = Math.max(1, poolPage.activeGovernors);
-  const engaged = poolPage.upvotes + poolPage.downvotes;
-  const attentionPercent = Math.round((engaged / activeGovernors) * 100);
-  const attentionNeededPercent = Math.round(poolPage.attentionQuorum * 100);
-  const upvoteFloorFractionPercent = Math.round(
-    ((poolPage.thresholdContext?.quorumThreshold?.upvoteFloorFraction ?? 0.1) *
-      1000) /
-      10,
-  );
-  const upvoteFloorProgressPercent = Math.round(
-    Math.min(
-      1,
-      poolPage.upvoteFloor > 0 ? poolPage.upvotes / poolPage.upvoteFloor : 0,
-    ) * upvoteFloorFractionPercent,
-  );
+  const stats = getPoolStats(poolPage);
+  // List and detail use the server's bounded integer quorum.
   const engagedNeeded = Math.min(
-    activeGovernors,
-    Math.max(1, Math.ceil(poolPage.attentionQuorum * activeGovernors)),
+    stats.activeGovernors,
+    Math.max(1, stats.engagedNeeded),
   );
-
   return {
-    activeGovernors,
-    engaged,
-    attentionPercent,
-    attentionNeededPercent,
-    upvoteFloorFractionPercent,
-    upvoteFloorProgressPercent,
-    meetsAttention: engaged >= engagedNeeded,
-    meetsUpvoteFloor: poolPage.upvotes >= poolPage.upvoteFloor,
+    ...stats,
     engagedNeeded,
-    upvoteFloor: poolPage.upvoteFloor,
+    meetsAttention: stats.engaged >= engagedNeeded,
   };
 }
 
-export function getChamberProposalListStats(chamberPage: ChamberStatsInput) {
-  const activeGovernors = Math.max(1, chamberPage.activeGovernors);
-  const yesTotal = chamberPage.votes.yes;
-  const noTotal = chamberPage.votes.no;
-  const abstainTotal = chamberPage.votes.abstain;
-  const totalVotes = yesTotal + noTotal + abstainTotal;
-  const engaged = totalVotes;
-  const quorumNeeded = chamberPage.quorumNeeded;
-  const quorumPercent = Math.round((engaged / activeGovernors) * 100);
-  const quorumNeededPercent = Math.round(
-    (quorumNeeded / activeGovernors) * 100,
-  );
-  const yesPercentOfQuorum =
-    engaged > 0 ? Math.round((yesTotal / engaged) * 100) : 0;
-
-  return {
-    activeGovernors,
-    yesTotal,
-    noTotal,
-    abstainTotal,
-    totalVotes,
-    engaged,
-    quorumNeeded,
-    quorumPercent,
-    quorumNeededPercent,
-    yesPercentOfQuorum,
-    meetsQuorum: engaged >= quorumNeeded,
-    meetsPassing: yesPercentOfQuorum >= 66.6,
-    yesWidth: totalVotes ? (yesTotal / totalVotes) * 100 : 0,
-    noWidth: totalVotes ? (noTotal / totalVotes) * 100 : 0,
-    abstainWidth: totalVotes ? (abstainTotal / totalVotes) * 100 : 0,
-  };
-}
-
-export function getProposalListKeyStats({
+function getStageStats({
   proposal,
   poolPage,
   chamberPage,
@@ -303,43 +235,31 @@ export function getProposalListKeyStats({
   finishedPage,
   formationPage,
 }: ProposalListKeyStatsInput): ProposalStatDto[] {
-  const baseKeyStats =
-    proposal.stage === "pool" && poolPage
-      ? proposalFormationSummaryStats(poolPage, {
-          milestoneSuffix: "planned",
-        })
-      : proposal.stage === "vote" && chamberPage
-        ? proposalFormationSummaryStats(chamberPage, {
-            milestoneSuffix: "planned",
-          })
-        : proposal.stage === "citizen_veto" && citizenVetoPage
-          ? citizenVetoPage.stats
-          : proposal.stage === "chamber_veto" && chamberVetoPage
-            ? chamberVetoPage.stats
-            : finishedPage
-              ? finishedPage.stats
-              : proposal.stage === "build" && formationPage
-                ? [
-                    {
-                      label: "Budget ask",
-                      value: formationPage.budget,
-                    },
-                    {
-                      label: "Time left",
-                      value: formationPage.timeLeft,
-                    },
-                    {
-                      label: "Team slots",
-                      value: formationPage.teamSlots,
-                    },
-                    {
-                      label: "Milestones",
-                      value: formationPage.milestones,
-                    },
-                    ...formationPage.stats,
-                  ]
-                : proposal.stats;
-  const deliberationStats = proposal.stats.filter((stat) =>
+  const { stage } = proposal;
+  const planned =
+    stage === "pool" ? poolPage : stage === "vote" ? chamberPage : null;
+  if (planned)
+    return proposalFormationSummaryStats(planned, {
+      milestoneSuffix: "planned",
+    });
+  if (stage === "citizen_veto" && citizenVetoPage) return citizenVetoPage.stats;
+  if (stage === "chamber_veto" && chamberVetoPage) return chamberVetoPage.stats;
+  if (finishedPage) return finishedPage.stats;
+  if (stage !== "build" || !formationPage) return proposal.stats;
+  return [
+    { label: "Budget ask", value: formationPage.budget },
+    { label: "Time left", value: formationPage.timeLeft },
+    { label: "Team slots", value: formationPage.teamSlots },
+    { label: "Milestones", value: formationPage.milestones },
+    ...formationPage.stats,
+  ];
+}
+
+export function getProposalListKeyStats(
+  input: ProposalListKeyStatsInput,
+): ProposalStatDto[] {
+  const baseKeyStats = getStageStats(input);
+  const deliberationStats = input.proposal.stats.filter((stat) =>
     DELIBERATION_STAT_LABELS.has(stat.label),
   );
   return [

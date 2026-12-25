@@ -95,9 +95,9 @@ test("identity polling keeps verified values and does not overlap requests", asy
   });
   await page.route(`**/api/humans/${accountAddress}`, async (route) => {
     requests++;
-    if (requests === 3) await pending;
+    if (requests === 2) await pending;
     await route.fulfill({
-      json: { ...activeIdentity, governorActive: requests > 2 },
+      json: { ...activeIdentity, governorActive: requests > 1 },
     });
   });
   await page.clock.install();
@@ -106,11 +106,12 @@ test("identity polling keeps verified values and does not overlap requests", asy
   await expect
     .poll(() => identityValues(page))
     .toEqual(["Active", "Active", "Not active"]);
-  await expect.poll(() => requests).toBe(2);
+  // The Urgent badge reads only the ledger. Only the identity poll fetches a profile.
+  await expect.poll(() => requests).toBe(1);
   await page.clock.fastForward(60_000);
-  await expect.poll(() => requests).toBe(3);
+  await expect.poll(() => requests).toBe(2);
   await page.clock.fastForward(120_000);
-  expect(requests).toBe(3);
+  expect(requests).toBe(2);
   await expect
     .poll(() => identityValues(page))
     .toEqual(["Active", "Active", "Not active"]);
@@ -119,7 +120,7 @@ test("identity polling keeps verified values and does not overlap requests", asy
     .poll(() => identityValues(page))
     .toEqual(["Active", "Active", "Active"]);
   await page.clock.fastForward(60_000);
-  await expect.poll(() => requests).toBe(4);
+  await expect.poll(() => requests).toBe(3);
   releaseViewer();
 });
 
@@ -199,15 +200,14 @@ test("every destination remains reachable from the redesigned rail", async ({
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/feed");
-  const destinations = await page
-    .locator(".sidebar__nav a")
-    .evaluateAll((links) =>
-      links.map((link) => ({
-        label: link.getAttribute("aria-label")!,
-        path: link.getAttribute("href")!,
-      })),
-    );
-  expect(destinations).toHaveLength(15);
+  const links = page.locator(".sidebar__nav a");
+  await expect(links).toHaveCount(15);
+  const destinations = await links.evaluateAll((items) =>
+    items.map((link) => ({
+      label: link.getAttribute("aria-label")!,
+      path: link.getAttribute("href")!,
+    })),
+  );
   for (const destination of destinations) {
     await page.goto("/app/feed");
     await page
@@ -968,11 +968,11 @@ test("expanded glass transmits and blurs page colors across themes", async ({
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/vortexopedia");
-  await page.evaluate(() => {
+  await page.locator("#main").evaluate((main) => {
     const sample = document.createElement("div");
     sample.style.cssText =
       "position:fixed;left:144px;top:420px;width:80px;height:240px;background:linear-gradient(#ff2020 50%,#2020ff 50%);pointer-events:none";
-    document.querySelector("#main")!.append(sample);
+    main.append(sample);
   });
   const surface = page.locator(".sidebar__surface");
   for (const theme of ["light", "sky", "night", "fire"]) {
@@ -1182,8 +1182,9 @@ test("keyboard focus reveals labels and mobile keeps a labeled menu", async ({
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/app/feed");
-  await page.keyboard.press("Tab");
   const skipLink = page.getByRole("link", { name: "Skip to content" });
+  await skipLink.waitFor({ state: "attached" });
+  await page.keyboard.press("Tab");
   await expect(skipLink).toBeFocused();
   await expect(skipLink).toBeInViewport();
   await page.keyboard.press("Enter");
@@ -1317,6 +1318,8 @@ for (const failRefresh of [false, true]) {
       } else await route.fallback();
     });
     await page.goto("/app/vortexopedia");
+    // Let the initial wallet check finish before holding the next refresh.
+    await accountTrigger(page).waitFor();
     await expect(accountTrigger(page)).toBeEnabled();
     holdNext = true;
     await page.clock.fastForward(60000);
@@ -1535,6 +1538,7 @@ for (const width of [390, 1440]) {
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/app/vortexopedia");
+    await page.locator("[data-term-id]").first().waitFor();
     await page.evaluate(() => window.scrollTo(0, 1200));
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(500);
     if (width <= 960)
@@ -1563,6 +1567,7 @@ for (const destination of ["profile", "public identity"] as const) {
       await mockAccount(page);
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/app/vortexopedia");
+      await page.locator("[data-term-id]").first().waitFor();
       await page.evaluate(() => window.scrollTo(0, 1200));
       await expect.poll(() => page.evaluate(() => scrollY)).toBe(1200);
       if (width <= 960) {

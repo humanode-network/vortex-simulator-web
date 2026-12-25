@@ -109,7 +109,11 @@ export function GovernorOpportunityLedger({
         ) : (
           <div className="space-y-2">
             {accounting.items.map((item) => (
-              <GovernorOpportunityRecord item={item} key={item.occurrenceId} />
+              <GovernorOpportunityRecord
+                accounting={accounting}
+                item={item}
+                key={item.occurrenceId}
+              />
             ))}
           </div>
         )}

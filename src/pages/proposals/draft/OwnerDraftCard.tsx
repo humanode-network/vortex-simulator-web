@@ -14,6 +14,7 @@ import {
   editDraftRoute,
   ownerDraftRoute,
   proposalDraftReturnSourceLabels,
+  referendumOutcomeRoute,
 } from "./draftUi";
 
 type OwnerDraftCardProps = {
@@ -25,8 +26,9 @@ export function OwnerDraftCard({
   draft,
   onPublicationChanged,
 }: OwnerDraftCardProps) {
-  const detailUrl = ownerDraftRoute(draft.id);
-  const editUrl = editDraftRoute(draft.id);
+  const detailUrl = draft.systemReferendumId
+    ? referendumOutcomeRoute(draft.systemReferendumId)
+    : ownerDraftRoute(draft.id);
 
   return (
     <GlassyCard as="article" className="flex h-full min-h-64 flex-col p-5">
@@ -41,12 +43,14 @@ export function OwnerDraftCard({
             </Chip>
           ) : null}
         </div>
-        <DraftPublicationActions
-          variant="visibility-toggle"
-          draftId={draft.id}
-          publication={draft.publication}
-          onChanged={onPublicationChanged}
-        />
+        {!draft.systemReferendumId && (
+          <DraftPublicationActions
+            variant="visibility-toggle"
+            draftId={draft.id}
+            publication={draft.publication}
+            onChanged={onPublicationChanged}
+          />
+        )}
       </div>
 
       <div className="mt-5 min-w-0 flex-1">
@@ -67,11 +71,15 @@ export function OwnerDraftCard({
         </span>
         <div className="flex items-center justify-end gap-2">
           <Button asChild size="sm" variant="ghost">
-            <Link to={detailUrl}>Open draft</Link>
+            <Link to={detailUrl}>
+              {draft.systemReferendumId ? "Review referendum" : "Open draft"}
+            </Link>
           </Button>
-          <Button asChild size="sm" variant="outline">
-            <Link to={editUrl}>Continue editing</Link>
-          </Button>
+          {!draft.systemReferendumId && (
+            <Button asChild size="sm" variant="outline">
+              <Link to={editDraftRoute(draft.id)}>Continue editing</Link>
+            </Button>
+          )}
         </div>
       </div>
     </GlassyCard>

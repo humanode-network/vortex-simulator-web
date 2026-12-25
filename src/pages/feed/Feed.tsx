@@ -3,7 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/app/auth/AuthContext";
 import { PageHint } from "@/components/PageHint";
 import { Button } from "@/components/primitives/button";
-import { factionIdFromHref, feedItemKey } from "@/lib/feedUi";
+import {
+  factionIdFromHref,
+  feedItemKey,
+  proposalIdFromHref,
+} from "@/lib/feedUi";
 import type { FeedScope } from "@/lib/feedScopeRouting";
 import {
   apiFactionCofounderInviteAccept,
@@ -14,7 +18,7 @@ import { FeedControls } from "./components/FeedControls";
 import { FeedListSection } from "./components/FeedListSection";
 import { FeedStatusMessages } from "./components/FeedStatusMessages";
 import { useFeedChamberFilters } from "./hooks/useFeedChamberFilters";
-import { useFeedDetailPages } from "./hooks/useFeedDetailPages";
+import { useExpandedProposalPages } from "@/pages/proposals/hooks/useExpandedProposalPages";
 import { useFeedItems } from "./hooks/useFeedItems";
 import { useFeedPageSize } from "./hooks/useFeedPageSize";
 import "./Feed.css";
@@ -29,11 +33,13 @@ const Feed: React.FC = () => {
   const {
     chamberFilters,
     chambersLoading,
+    eventRevision,
     governorOpportunities,
-    viewerGovernorActive,
+    refreshUrgent,
   } = useFeedChamberFilters({
     address: auth.address,
     feedScope,
+    loadError,
     onLoadError: setLoadError,
   });
   const pageSize = useFeedPageSize({
@@ -54,11 +60,11 @@ const Feed: React.FC = () => {
     address: auth.address,
     chamberFilters,
     chambersLoading,
+    eventRevision,
     feedScope,
     governorOpportunities,
     onLoadError: setLoadError,
     pageSize,
-    viewerGovernorActive,
   });
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [inviteActionKey, setInviteActionKey] = useState<string | null>(null);
@@ -66,14 +72,20 @@ const Feed: React.FC = () => {
   const toggle = (key: string) => {
     setExpandedKey((curr) => (curr === key ? null : key));
   };
-  const {
-    chamberPagesById,
-    chamberVetoPagesById,
-    citizenVetoPagesById,
-    finishedPagesById,
-    formationPagesById,
-    poolPagesById,
-  } = useFeedDetailPages({ expandedKey, feedItems });
+  const syncUrgentPool = useCallback(async () => {
+    if (expandedKey) dismissItem(expandedKey);
+    setExpandedKey(null);
+    refreshUrgent();
+    return true;
+  }, [dismissItem, expandedKey, refreshUrgent]);
+  const expandedItem = expandedKey
+    ? feedItems?.find((entry) => feedItemKey(entry) === expandedKey)
+    : undefined;
+  const detailPages = useExpandedProposalPages(
+    expandedItem,
+    expandedItem && (proposalIdFromHref(expandedItem.href) ?? expandedItem.id),
+    feedScope === "urgent" ? syncUrgentPool : undefined,
+  );
 
   const handleInviteAction = useCallback(
     async (item: FeedItemDto, action: "accept" | "decline") => {
@@ -131,18 +143,13 @@ const Feed: React.FC = () => {
       />
 
       <FeedListSection
-        chamberPagesById={chamberPagesById}
-        chamberVetoPagesById={chamberVetoPagesById}
-        citizenVetoPagesById={citizenVetoPagesById}
+        detailPages={detailPages}
         expandedKey={expandedKey}
         feedListRef={feedListRef}
-        finishedPagesById={finishedPagesById}
-        formationPagesById={formationPagesById}
         inviteActionKey={inviteActionKey}
         onInviteAccept={(item) => void handleInviteAction(item, "accept")}
         onInviteDecline={(item) => void handleInviteAction(item, "decline")}
         onToggle={toggle}
-        poolPagesById={poolPagesById}
         sortedFeed={sortedFeed}
       />
 

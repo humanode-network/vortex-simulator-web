@@ -29,6 +29,7 @@ export type ProposalDraftForm = {
   title: string;
   chamberId: string;
   resubmitsProposalId?: string;
+  fundedMilestone?: true;
   initiativeId?: string;
   summary: string;
   what: string;

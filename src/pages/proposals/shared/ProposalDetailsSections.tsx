@@ -2,7 +2,11 @@ import {
   ProposalSummaryCard,
   ProposalTeamMilestonesCard,
 } from "@/components/ProposalSections";
-import type { ProposalAuthoringDetailsDto } from "@/types/api";
+import type { BallotPage } from "../hooks/useProposalVotePage";
+import type {
+  PoolProposalPageDto,
+  ProposalAuthoringDetailsDto,
+} from "@/types/api";
 
 type ProposalSummaryStat = {
   label: string;
@@ -76,3 +80,30 @@ export const ProposalDetailsSections: React.FC<
     </>
   );
 };
+
+export function BallotDetails({
+  proposal,
+  stats = [],
+}: {
+  proposal: PoolProposalPageDto | BallotPage;
+  stats?: ProposalSummaryStat[];
+}) {
+  const formation =
+    proposal.formationEligible && "teamLocked" in proposal ? proposal : null;
+  return (
+    <ProposalDetailsSections
+      summary={proposal.summary}
+      stats={stats}
+      overview={proposal.overview}
+      executionPlan={proposal.executionPlan}
+      budgetScope={proposal.budgetScope}
+      attachments={proposal.attachments}
+      authoring={proposal.authoring}
+      showExecutionPlan={proposal.formationEligible}
+      showBudgetScope={proposal.formationEligible}
+      teamLocked={formation?.teamLocked}
+      openSlots={formation?.openSlotNeeds}
+      milestonesDetail={formation?.milestonesDetail}
+    />
+  );
+}

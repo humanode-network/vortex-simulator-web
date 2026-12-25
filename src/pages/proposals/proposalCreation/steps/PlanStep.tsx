@@ -52,12 +52,15 @@ export function PlanStep(props: {
                 <div>
                   <p className="text-sm font-semibold text-text">When</p>
                   <p className="text-xs text-muted">
-                    Timeline is recommended (milestones).
+                    {draft.fundedMilestone
+                      ? "The approved schedule stays fixed during reconsideration."
+                      : "Set a timeline for each milestone."}
                   </p>
                 </div>
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={draft.fundedMilestone}
                   onClick={() =>
                     setDraft((prev) => ({
                       ...prev,
@@ -83,6 +86,7 @@ export function PlanStep(props: {
                     className="proposal-wizard__collection-row grid gap-2 sm:grid-cols-[1fr_200px_auto]"
                   >
                     <Input
+                      readOnly={draft.fundedMilestone}
                       value={ms.title}
                       onChange={(e) =>
                         setDraft((prev) => ({
@@ -97,6 +101,7 @@ export function PlanStep(props: {
                       placeholder="Milestone title"
                     />
                     <Input
+                      readOnly={draft.fundedMilestone}
                       value={ms.timeframe}
                       onChange={(e) =>
                         setDraft((prev) => ({
@@ -113,6 +118,7 @@ export function PlanStep(props: {
                     <Button
                       size="sm"
                       variant="ghost"
+                      disabled={draft.fundedMilestone}
                       onClick={() =>
                         setDraft((prev) => ({
                           ...prev,

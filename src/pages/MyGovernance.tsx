@@ -9,12 +9,7 @@ import {
   apiLegitimacyObjectSet,
 } from "@/lib/apiClient";
 import { formatLoadError } from "@/lib/errorFormatting";
-import {
-  formatDayHourMinute,
-  governingStatusForProgress,
-  governingStatusTermId,
-  type GoverningStatus,
-} from "@/lib/myGovernanceUi";
+import { formatDayHourMinute } from "@/lib/myGovernanceUi";
 import { toTimestampMs } from "@/lib/dateTime";
 import { cn } from "@/lib/utils";
 import { MyGovernanceChambersCard } from "./my-governance/components/MyGovernanceChambersCard";
@@ -27,6 +22,30 @@ import { MyGovernanceThresholdCard } from "./my-governance/components/MyGovernan
 import { useMyGovernancePageData } from "./my-governance/hooks/useMyGovernancePageData";
 
 const MyGovernance: React.FC = () => {
+  const auth = useAuth();
+  if (auth.enabled && !auth.authenticated) {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHint pageId="my-governance" />
+        <GlassyTile className="px-5 py-4 text-sm text-muted">
+          {auth.loading
+            ? "Checking wallet…"
+            : "Connect your wallet to view your governance progress."}
+        </GlassyTile>
+        <MyGovernanceNetworkShare />
+      </div>
+    );
+  }
+  return (
+    <GovernanceForWallet key={auth.address} viewerAddress={auth.address} />
+  );
+};
+
+function GovernanceForWallet({
+  viewerAddress,
+}: {
+  viewerAddress: string | null;
+}) {
   const [legitimacyPending, setLegitimacyPending] = useState(false);
   const [legitimacyError, setLegitimacyError] = useState<string | null>(null);
   const [delegationPendingByChamber, setDelegationPendingByChamber] = useState<
@@ -36,7 +55,6 @@ const MyGovernance: React.FC = () => {
     Record<string, string | null>
   >({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const auth = useAuth();
   const {
     chambers,
     clock,
@@ -89,16 +107,6 @@ const MyGovernance: React.FC = () => {
       </div>
     );
   }
-
-  const status: { label: GoverningStatus; termId: string } = gov?.rollup
-    ? {
-        label: gov.rollup.status,
-        termId: governingStatusTermId(gov.rollup.status),
-      }
-    : governingStatusForProgress(
-        eraActivity?.completed ?? 0,
-        eraActivity?.required ?? 0,
-      );
 
   const legitimacy = gov?.legitimacy ?? {
     percent: 100,
@@ -195,8 +203,15 @@ const MyGovernance: React.FC = () => {
   return (
     <div className="flex flex-col gap-6">
       <PageHint pageId="my-governance" />
+      {loadError ? (
+        <p role="status" className="text-sm text-destructive">
+          Could not refresh My Governance. The displayed progress may be out of
+          date.
+        </p>
+      ) : null}
       <MyGovernanceThresholdCard
         eraActivity={eraActivity}
+        eraEndsAt={clock?.nextEraAt}
         onFilterOpportunities={(stage, opportunityState) =>
           void filterOpportunities(stage, opportunityState)
         }
@@ -204,7 +219,7 @@ const MyGovernance: React.FC = () => {
         opportunityAccounting={gov.opportunityAccounting}
         opportunityError={opportunityError}
         opportunityLoading={opportunityLoading}
-        status={status}
+        rollup={gov.rollup}
         timeLeftValue={timeLeftValue}
       />
 
@@ -228,7 +243,7 @@ const MyGovernance: React.FC = () => {
           onSetDelegation={(chamberId, delegateeAddress) =>
             void handleDelegationSet(chamberId, delegateeAddress)
           }
-          viewerAddress={auth.address}
+          viewerAddress={viewerAddress}
         />
 
         <MyGovernanceLegitimacyCard
@@ -240,6 +255,6 @@ const MyGovernance: React.FC = () => {
       </div>
     </div>
   );
-};
+}
 
 export default MyGovernance;

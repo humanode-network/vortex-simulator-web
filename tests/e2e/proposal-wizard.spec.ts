@@ -963,6 +963,14 @@ test("Formation uses a dedicated funding step before Review", async ({
   await page.getByRole("button", { name: "Continue" }).click();
 
   await expect(page).toHaveURL(/step=funding/);
+  await page.locator("#timeline-budget-0").fill("10.5");
+  await page.locator("#timeline-budget-1").fill("9.5");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/step=funding/);
+  await expect(
+    page.getByText(/Enter positive whole HMND amounts/),
+  ).toBeVisible();
+  await expect(page.locator("#timeline-budget-0")).toBeFocused();
   await page.locator("#timeline-budget-0").fill("100");
   await page.locator("#timeline-budget-1").fill("200");
   await page.getByRole("button", { name: "Continue" }).click();
@@ -1057,6 +1065,86 @@ test("legacy recovery ignores the old global step and resumes incomplete work", 
   await expect(
     page.getByRole("heading", { name: "Explain the plan" }),
   ).toBeFocused();
+});
+
+test("funded reconsideration preserves the approved timeline and prior decimal entries", async ({
+  page,
+}) => {
+  await installApiFixtures(page);
+  const timeline = [
+    { id: "m1", title: "First", timeframe: "1 week", budgetHmnd: "99.99" },
+    { id: "m2", title: "Second", timeframe: "2 weeks", budgetHmnd: "100" },
+  ];
+  const budgetItems = [
+    { id: "allocation", description: "Approved", amount: "200" },
+  ];
+  await page.route("**/api/proposals/drafts/funded", (route) =>
+    route.fulfill({
+      json: {
+        ...draftDetail("funded", existingDraftForm),
+        fundedMilestone: true,
+        formationEligible: true,
+        editableForm: {
+          ...existingDraftForm,
+          presetId: "project.blank",
+          resubmitsProposalId: "funded-project",
+          formationEligible: true,
+          timeline,
+          budgetItems,
+        },
+      },
+    }),
+  );
+  await page.goto("/app/proposals/new?draftId=funded");
+  await expect(page).toHaveURL(/step=plan/);
+  await expect(
+    page.getByRole("button", { name: "Add milestone" }),
+  ).toBeDisabled();
+  await page.locator("#how").fill("Revised delivery evidence.");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("#timeline-budget-0")).toHaveValue("99.99");
+  await expect(page.locator("#timeline-budget-0")).not.toBeEditable();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/step=review/);
+  await expect(page.getByText(/original schedule 99.99 HMND/)).toBeVisible();
+  await expect(
+    page.locator(".proposal-wizard__workspace").getByText("200 HMND"),
+  ).toBeVisible();
+});
+
+test("an approved project without milestone funding can reach review", async ({
+  page,
+}) => {
+  await installApiFixtures(page);
+  await page.route("**/api/proposals/drafts/unfunded", (route) =>
+    route.fulfill({
+      json: {
+        ...draftDetail("unfunded", existingDraftForm),
+        fundedMilestone: true,
+        formationEligible: true,
+        editableForm: {
+          ...existingDraftForm,
+          presetId: "project.blank",
+          resubmitsProposalId: "legacy-project",
+          formationEligible: true,
+          timeline: [],
+          budgetItems: [],
+        },
+      },
+    }),
+  );
+  await page.goto("/app/proposals/new?draftId=unfunded");
+  await expect(page).toHaveURL(/step=plan/);
+  await page.locator("#how").fill("Revised delivery evidence.");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    page.getByText(/approved without milestone funding/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/step=review/);
+  await expect(
+    page.locator(".proposal-wizard__workspace").getByText("0 HMND"),
+  ).toBeVisible();
 });
 
 test("server draft links hydrate into their first incomplete step", async ({

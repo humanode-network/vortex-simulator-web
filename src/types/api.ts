@@ -579,6 +579,7 @@ export type GovernorOpportunityExclusionReasonDto =
   | "court_voting_restriction";
 export type ActiveGovernorReasonDto =
   | "qualified_previous_era"
+  | "bootstrap_exemption"
   | "missed_pool_requirement"
   | "missed_chamber_requirement"
   | "missed_pool_and_chamber_requirements"
@@ -589,6 +590,9 @@ export type GovernorOpportunitySummaryDto = {
   accountable: number;
   completed: number;
   required: number;
+  pending?: number;
+  pendingCompleted?: number;
+  lastPendingShortfallAt?: string;
 };
 export type GovernorOpportunityItemDto = {
   occurrenceId: string;
@@ -602,12 +606,18 @@ export type GovernorOpportunityItemDto = {
   accountable: boolean;
   canBecomeAccountable: boolean;
   participated: boolean;
+  votingClosed?: boolean;
+  votingRestricted?: boolean;
+  awaitingTally?: boolean;
   openedAt: string;
   accountableAt: string;
   closedAt: string | null;
   exclusionReason: GovernorOpportunityExclusionReasonDto | null;
 };
 export type GovernorOpportunityAccountingDto = {
+  snapshotId?: string;
+  onEraRoster?: boolean;
+  bootstrapExempt?: boolean;
   exposureSeconds: number;
   activeGovernorReason: ActiveGovernorReasonDto;
   pool: GovernorOpportunitySummaryDto;
@@ -624,6 +634,7 @@ export type GovernorOpportunityAccountingDto = {
 export type { NetworkShareDto } from "@/lib/api/networkShare";
 
 export type GetMyGovernanceResponse = {
+  viewerAddress?: string | null;
   eraActivity: MyGovernanceEraActivityDto;
   myChamberIds: string[];
   delegation: {
@@ -668,6 +679,7 @@ export type ProposalStageDatumDto = {
 };
 export type ProposalStatDto = { label: string; value: string };
 export type ProposalListItemDto = {
+  poolGraceEndsAt?: string | null;
   id: string;
   title: string;
   meta: string;
@@ -724,6 +736,9 @@ export type ProposalStatusDto = {
   proposalId: string;
   canonicalStage: ProposalStageDto;
   canonicalRoute: string;
+  ordinaryVoteClosed?: boolean;
+  vetoWindowClosed?: boolean;
+  votePassedAt?: string | null;
   redirectReason?: string;
   formationProjectState?:
     | "active"
@@ -771,6 +786,7 @@ export type DraftPublicationSummaryDto = {
 
 export type ProposalDraftListItemDto = {
   id: string;
+  systemReferendumId?: string;
   title: string;
   chamber: string;
   tier: string;
@@ -850,6 +866,8 @@ export type ProposalDraftEditableFormDto = {
 
 export type ProposalDraftDetailDto = {
   id?: string;
+  systemReferendumId?: string;
+  fundedMilestone?: true;
   discussionId?: string;
   submittedAt?: string | null;
   submittedProposalId?: string | null;
@@ -906,6 +924,9 @@ export type ProposalAuthoringDetailsDto = {
 };
 
 export type PoolProposalPageDto = {
+  viewerAddress?: string | null;
+  serverNow?: string;
+  currentStage?: string;
   title: string;
   proposer: string;
   proposerId: string;
@@ -920,6 +941,9 @@ export type PoolProposalPageDto = {
   milestones: string;
   upvotes: number;
   downvotes: number;
+  poolGraceStartedAt?: string | null;
+  poolGraceEndsAt?: string | null;
+  viewerVote?: "up" | "down" | null;
   attentionQuorum: number;
   activeGovernors: number;
   upvoteFloor: number;
@@ -952,6 +976,10 @@ export type PoolProposalPageDto = {
 };
 
 export type ChamberProposalPageDto = {
+  viewerAddress?: string | null;
+  occurrenceStartedAt: string;
+  vetoWindowClosed?: boolean;
+  systemReferendum?: boolean;
   title: string;
   proposer: string;
   proposerId: string;
@@ -1028,6 +1056,7 @@ export type ChamberProposalPageDto = {
       chamberTitle: string;
       eligibleVoters: number;
       quorumNeeded: number;
+      vetoNeeded: number;
       votes: { veto: number; keep: number; abstain: number };
       countsAsVetoing: boolean;
       delegation: {
@@ -1058,7 +1087,14 @@ export type ChamberProposalPageDto = {
   };
 };
 
-export type CitizenVetoProposalPageDto = {
+type VetoProposalPageDto = Pick<
+  ChamberProposalPageDto,
+  | "viewerAddress"
+  | "occurrenceStartedAt"
+  | "votePassedAt"
+  | "milestoneIndex"
+  | "vetoWindowClosed"
+> & {
   title: string;
   proposer: string;
   proposerId: string;
@@ -1075,56 +1111,13 @@ export type CitizenVetoProposalPageDto = {
   attachments: { id: string; title: string; href?: string }[];
   stageData: ProposalStageDatumDto[];
   stats: { label: string; value: string }[];
-  attemptsUsed: number;
-  attemptsRemaining: number;
-  eligibleCitizens: number;
-  quorumNeeded: number;
-  vetoNeeded: number;
-  votes: { veto: number; keep: number };
-  viewer: {
-    eligible: boolean;
-    currentVote: "veto" | "keep" | null;
-  };
 };
 
-export type ChamberVetoProposalPageDto = {
-  title: string;
-  proposer: string;
-  proposerId: string;
-  chamber: string;
-  voteRoute: string;
-  budget: string;
-  timeLeft: string;
-  formationEligible: boolean;
-  summary: string;
-  overview: string;
-  executionPlan: string[];
-  budgetScope: string;
-  authoring: ProposalAuthoringDetailsDto;
-  attachments: { id: string; title: string; href?: string }[];
-  stageData: ProposalStageDatumDto[];
-  stats: { label: string; value: string }[];
-  activeChambers: number;
-  chamberThreshold: number;
-  vetoingChambers: number;
-  chambers: Array<{
-    chamberId: string;
-    chamberTitle: string;
-    eligibleVoters: number;
-    quorumNeeded: number;
-    vetoNeeded: number;
-    votes: { veto: number; keep: number; abstain: number };
-    countsAsVetoing: boolean;
-    delegation: {
-      source: "snapshot" | "live";
-      snapshotCapturedAt: string | null;
-    };
-    viewer: {
-      eligible: boolean;
-      currentVote: "veto" | "keep" | "abstain" | null;
-    };
-  }>;
-};
+export type CitizenVetoProposalPageDto = VetoProposalPageDto &
+  Omit<ChamberProposalPageDto["citizenVeto"], "available">;
+
+export type ChamberVetoProposalPageDto = VetoProposalPageDto &
+  ChamberProposalPageDto["chamberVeto"];
 
 export type FormationProposalPageDto = {
   title: string;
@@ -1174,6 +1167,7 @@ export type FormationProposalPageDto = {
 
 export type ProposalFinishedPageDto = {
   title: string;
+  systemReferendum?: boolean;
   chamber: string;
   proposer: string;
   proposerId: string;

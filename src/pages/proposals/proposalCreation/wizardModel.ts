@@ -1,4 +1,5 @@
 import type { ProposalDraftForm, ProposalTemplateId } from "./types";
+import { milestoneBudget } from "./milestoneBudget";
 
 export type WizardPathId =
   | "project-policy"
@@ -180,20 +181,12 @@ export function stepDefinition(
   );
 }
 
-function positiveAmountTotal<T>(
-  items: readonly T[],
-  amountFor: (item: T) => string | undefined,
-): number {
-  return items.reduce((sum, item) => {
-    const amount = Number(amountFor(item));
+export function proposalBudgetTotal(draft: ProposalDraftForm): number {
+  if (draft.formationEligible !== false) return milestoneBudget(draft).total;
+  return draft.budgetItems.reduce((sum, item) => {
+    const amount = Number(item.amount);
     return Number.isFinite(amount) && amount > 0 ? sum + amount : sum;
   }, 0);
-}
-
-export function proposalBudgetTotal(draft: ProposalDraftForm): number {
-  return draft.formationEligible !== false
-    ? positiveAmountTotal(draft.timeline, (item) => item.budgetHmnd)
-    : positiveAmountTotal(draft.budgetItems, (item) => item.amount);
 }
 
 export function validateSystemDraftTarget(
@@ -264,13 +257,7 @@ export function validateWizardStep(
       : { valid: false, firstInvalidFieldId: "how" };
   }
   if (stepId === "funding") {
-    const invalidIndex = draft.timeline.findIndex((item) => {
-      const amount = Number(item.budgetHmnd);
-      return !Number.isFinite(amount) || amount <= 0;
-    });
-    if (draft.timeline.length === 0 || proposalBudgetTotal(draft) <= 0) {
-      return { valid: false, firstInvalidFieldId: "timeline-budget-0" };
-    }
+    const { invalidIndex } = milestoneBudget(draft);
     return invalidIndex === -1
       ? { valid: true }
       : {

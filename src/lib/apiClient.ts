@@ -28,6 +28,7 @@ import type {
   GovernorOpportunityStageDto,
   HumanNodeProfileDto,
   ProposalDraftDetailDto,
+  ProposalDraftEditableFormDto,
   PublicProposalDraftKindDto,
   PublicProposalDraftSortDto,
   ProposalThreadDetailDto,
@@ -231,6 +232,8 @@ export type CitizenVetoVoteChoice = "veto" | "keep";
 export async function apiCitizenVetoVote(input: {
   proposalId: string;
   choice: CitizenVetoVoteChoice;
+  expectedActorAddress?: string;
+  expectedOccurrenceStartedAt: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -244,6 +247,8 @@ export async function apiCitizenVetoVote(input: {
     payload: {
       proposalId: input.proposalId,
       choice: input.choice,
+      expectedActorAddress: input.expectedActorAddress,
+      expectedOccurrenceStartedAt: input.expectedOccurrenceStartedAt,
     },
     idempotencyKey: input.idempotencyKey,
   });
@@ -254,6 +259,7 @@ export type PoolVoteDirection = "up" | "down";
 export async function apiPoolVote(input: {
   proposalId: string;
   direction: PoolVoteDirection;
+  expectedActorAddress?: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -261,10 +267,15 @@ export async function apiPoolVote(input: {
   proposalId: string;
   direction: PoolVoteDirection;
   counts: { upvotes: number; downvotes: number };
+  poolGraceEndsAt?: string | null;
 }> {
   return await apiCommand({
     type: "pool.vote",
-    payload: { proposalId: input.proposalId, direction: input.direction },
+    payload: {
+      proposalId: input.proposalId,
+      direction: input.direction,
+      expectedActorAddress: input.expectedActorAddress,
+    },
     idempotencyKey: input.idempotencyKey,
   });
 }
@@ -277,6 +288,8 @@ export async function apiChamberVote(input: {
   proposalId: string;
   choice: ChamberVoteChoice;
   score?: number;
+  expectedActorAddress?: string;
+  expectedOccurrenceStartedAt: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -290,6 +303,8 @@ export async function apiChamberVote(input: {
     payload: {
       proposalId: input.proposalId,
       choice: input.choice,
+      expectedActorAddress: input.expectedActorAddress,
+      expectedOccurrenceStartedAt: input.expectedOccurrenceStartedAt,
       ...(input.choice === "yes" && typeof input.score === "number"
         ? { score: input.score }
         : {}),
@@ -480,64 +495,6 @@ export async function apiFormationMilestoneSubmit(input: {
   });
 }
 
-export async function apiFormationMilestoneRequestUnlock(input: {
-  proposalId: string;
-  milestoneIndex: number;
-  idempotencyKey?: string;
-}): Promise<{
-  ok: true;
-  type: "formation.milestone.requestUnlock";
-  proposalId: string;
-  milestoneIndex: number;
-  milestones: { completed: number; total: number };
-}> {
-  return await apiCommand({
-    type: "formation.milestone.requestUnlock",
-    payload: {
-      proposalId: input.proposalId,
-      milestoneIndex: input.milestoneIndex,
-    },
-    idempotencyKey: input.idempotencyKey,
-  });
-}
-
-export async function apiFormationMilestoneVote(input: {
-  proposalId: string;
-  milestoneIndex: number;
-  choice: "yes" | "no" | "abstain";
-  score?: number;
-  idempotencyKey?: string;
-}): Promise<{
-  ok: true;
-  type: "formation.milestone.vote";
-  proposalId: string;
-  milestoneIndex: number;
-  choice: "yes" | "no" | "abstain";
-  counts: { yes: number; no: number; abstain: number };
-  outcome: "pending" | "accepted" | "rejected";
-  projectState:
-    | "active"
-    | "awaiting_milestone_vote"
-    | "canceled"
-    | "ready_to_finish"
-    | "completed";
-  pendingMilestoneIndex: number | null;
-  milestones: { completed: number; total: number };
-}> {
-  return await apiCommand({
-    type: "formation.milestone.vote",
-    payload: {
-      proposalId: input.proposalId,
-      milestoneIndex: input.milestoneIndex,
-      choice: input.choice,
-      ...(input.choice === "yes" && typeof input.score === "number"
-        ? { score: input.score }
-        : {}),
-    },
-    idempotencyKey: input.idempotencyKey,
-  });
-}
-
 export async function apiFormationProjectFinish(input: {
   proposalId: string;
   idempotencyKey?: string;
@@ -589,6 +546,8 @@ export async function apiProposalReferendumPage(
 export async function apiReferendumVote(input: {
   proposalId: string;
   choice: ChamberVoteChoice;
+  expectedActorAddress?: string;
+  expectedOccurrenceStartedAt: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -600,7 +559,12 @@ export async function apiReferendumVote(input: {
 }> {
   return await apiCommand({
     type: "referendum.vote",
-    payload: { proposalId: input.proposalId, choice: input.choice },
+    payload: {
+      proposalId: input.proposalId,
+      choice: input.choice,
+      expectedActorAddress: input.expectedActorAddress,
+      expectedOccurrenceStartedAt: input.expectedOccurrenceStartedAt,
+    },
     idempotencyKey: input.idempotencyKey,
   });
 }
@@ -609,6 +573,8 @@ export async function apiChamberVetoVote(input: {
   proposalId: string;
   chamberId: string;
   choice: ChamberVetoVoteChoice;
+  expectedActorAddress?: string;
+  expectedOccurrenceStartedAt: string;
   idempotencyKey?: string;
 }): Promise<{
   ok: true;
@@ -624,6 +590,8 @@ export async function apiChamberVetoVote(input: {
       proposalId: input.proposalId,
       chamberId: input.chamberId,
       choice: input.choice,
+      expectedActorAddress: input.expectedActorAddress,
+      expectedOccurrenceStartedAt: input.expectedOccurrenceStartedAt,
     },
     idempotencyKey: input.idempotencyKey,
   });
@@ -796,51 +764,8 @@ export async function apiPublicProposalDraft(
   );
 }
 
-export type ProposalDraftFormPayload = {
-  templateId?: "project" | "system";
-  presetId?: string;
-  resubmitsProposalId?: string;
+export type ProposalDraftFormPayload = ProposalDraftEditableFormDto & {
   initiativeId?: string;
-  formationEligible?: boolean;
-  title: string;
-  chamberId: string;
-  summary: string;
-  what: string;
-  why: string;
-  how: string;
-  proposalType?:
-    | "basic"
-    | "fee"
-    | "monetary"
-    | "core"
-    | "administrative"
-    | "dao-core";
-  metaGovernance?: {
-    action:
-      | "chamber.create"
-      | "chamber.rename"
-      | "chamber.dissolve"
-      | "chamber.censure"
-      | "governor.censure";
-    chamberId?: string;
-    targetAddress?: string;
-    title?: string;
-    multiplier?: number;
-    genesisMembers?: string[];
-  };
-  timeline: {
-    id: string;
-    title: string;
-    timeframe: string;
-    budgetHmnd?: string;
-  }[];
-  outputs: { id: string; label: string; url: string }[];
-  openSlotNeeds: { id: string; title: string; desc: string }[];
-  budgetItems: { id: string; description: string; amount: string }[];
-  aboutMe: string;
-  attachments: { id: string; label: string; url: string }[];
-  agreeRules: boolean;
-  confirmBudget: boolean;
 };
 
 export async function apiProposalDraftSave(input: {

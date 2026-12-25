@@ -10,6 +10,7 @@ async function load(address: string) {
     address,
     ...viewer,
     limit: FEED_MAX_PAGE_SIZE,
+    fillOpportunityPages: true,
   });
   return { count: urgent.items.length, hasMore: urgent.hasMore };
 }

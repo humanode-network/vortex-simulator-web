@@ -2,12 +2,10 @@ import { test, expect } from "@rstest/core";
 
 import {
   factionIdFromHref,
-  isUrgentItemInteractable,
+  hasFinishedRoute,
   normalizeAppHref,
   proposalIdFromHref,
-  toLimitedUrgentItems,
   toGovernorAwareUrgentItems,
-  toUrgentItems,
   urgentEntityKey,
 } from "../../src/lib/feedUi";
 import type { FeedItemDto } from "../../src/types/api";
@@ -29,10 +27,14 @@ const buildItem: FeedItemDto = {
 };
 
 test("urgent build feed actionability resolves same-key proposer variants", () => {
-  expect(isUrgentItemInteractable(buildItem, false, genericAddress)).toBe(true);
-  expect(isUrgentItemInteractable(buildItem, false, "hmptest-other")).toBe(
-    false,
-  );
+  const visible = (viewerAddress: string) =>
+    toGovernorAwareUrgentItems({
+      viewerAddress,
+      eventItems: [buildItem],
+      verifiedOpportunityItems: [],
+    });
+  expect(visible(genericAddress)).toEqual([buildItem]);
+  expect(visible("hmptest-other")).toEqual([]);
 });
 
 test("feed href helpers normalize app routes and extract entity ids", () => {
@@ -41,7 +43,42 @@ test("feed href helpers normalize app routes and extract entity ids", () => {
     "/app/factions/f1?thread=t1",
   );
   expect(proposalIdFromHref("/app/proposals/p1/chamber?x=1")).toBe("p1");
+  expect(
+    hasFinishedRoute("/app/proposals/finished-products-bbcc/chamber"),
+  ).toBe(false);
+  expect(hasFinishedRoute("/proposals/p1/finished#result")).toBe(true);
   expect(factionIdFromHref("/app/factions/f1")).toBe("f1");
+});
+
+test("a title beginning with Referendum cannot create unverified Urgent prompts", () => {
+  const ordinary: FeedItemDto[] = [
+    {
+      ...buildItem,
+      stage: "pool",
+      href: "/app/proposals/referendum-guide-001/pp",
+    },
+    {
+      ...buildItem,
+      stage: "vote",
+      href: "/proposals/referendum-guide-002/chamber",
+    },
+    {
+      ...buildItem,
+      stage: "vote",
+      href: "/proposals/p3/chamber?from=/referendum",
+    },
+  ];
+  const referendum: FeedItemDto = {
+    ...buildItem,
+    stage: "vote",
+    href: "/app/proposals/p4/referendum?from=feed",
+  };
+  expect(
+    toGovernorAwareUrgentItems({
+      eventItems: [...ordinary, referendum],
+      verifiedOpportunityItems: [],
+    }),
+  ).toEqual([referendum]);
 });
 
 test("urgent feed dedupes by entity and keeps newest item", () => {
@@ -59,20 +96,28 @@ test("urgent feed dedupes by entity and keeps newest item", () => {
   };
 
   expect(urgentEntityKey(older)).toBe("proposal:p1");
-  expect(toUrgentItems([older, newer], true)).toEqual([newer]);
+  expect(
+    toGovernorAwareUrgentItems({
+      eventItems: [],
+      verifiedOpportunityItems: [older, newer, { ...newer, id: "retry" }],
+    }),
+  ).toEqual([newer]);
 });
 
-test("limited urgent feed caps the filtered deduped result", () => {
-  const items: FeedItemDto[] = Array.from({ length: 4 }, (_, index) => ({
+test("a ledger entry wins a timestamp tie with a generic action for the same proposal", () => {
+  const opportunity: FeedItemDto = {
     ...buildItem,
-    id: `item-${index}`,
-    href: `/app/proposals/p${index}/pp`,
-    stage: "pool",
-    timestamp: `2026-01-0${index + 1}T00:00:00.000Z`,
-  }));
-
-  expect(toLimitedUrgentItems(items, true, undefined, 2)).toHaveLength(2);
-  expect(toLimitedUrgentItems(items, true, undefined, 0)).toEqual([]);
+    id: "ledger",
+    stage: "vote",
+    href: "/app/proposals/build/chamber",
+  };
+  expect(
+    toGovernorAwareUrgentItems({
+      eventItems: [buildItem],
+      verifiedOpportunityItems: [opportunity],
+      viewerAddress: genericAddress,
+    }),
+  ).toEqual([opportunity]);
 });
 
 test("urgent feed uses verified opportunities instead of generic governance cards", () => {
@@ -100,8 +145,6 @@ test("urgent feed uses verified opportunities instead of generic governance card
   const items = toGovernorAwareUrgentItems({
     eventItems: [genericPool, referendum],
     verifiedOpportunityItems: [verified],
-    isGovernorActive: false,
-    limit: 10,
   });
 
   expect(items.map((item) => item.id)).toEqual([

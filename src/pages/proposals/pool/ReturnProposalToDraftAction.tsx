@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
 
 import { Modal } from "@/components/Modal";
@@ -6,29 +6,42 @@ import { Surface } from "@/components/Surface";
 import { Button } from "@/components/primitives/button";
 import { apiProposalReturnToDraft, getApiErrorPayload } from "@/lib/apiClient";
 import { formatProposalActionError } from "@/lib/proposalSubmitErrors";
+import { useIsCurrentProposalLocation } from "../hooks/useProposalStageSync";
 
 type ReturnProposalToDraftActionProps = {
   proposalId: string;
+  closed: boolean;
+  returningToDraft: RefObject<boolean>;
   onStageChanged: () => Promise<boolean>;
 };
 
 export function ReturnProposalToDraftAction({
   proposalId,
+  closed,
+  returningToDraft,
   onStageChanged,
 }: ReturnProposalToDraftActionProps) {
   const navigate = useNavigate();
+  const isCurrent = useIsCurrentProposalLocation();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (closed) setOpen(false);
+  }, [closed]);
+
   const close = () => {
     if (submitting) return;
     setOpen(false);
+    setError(null);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   };
 
   const submit = async () => {
+    if (closed || returningToDraft.current) return;
+    returningToDraft.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -36,12 +49,19 @@ export function ReturnProposalToDraftAction({
         proposalId,
         idempotencyKey: crypto.randomUUID(),
       });
-      navigate(result.draftRoute);
+      if (isCurrent()) navigate(result.draftRoute);
     } catch (cause) {
-      if (
-        getApiErrorPayload(cause)?.error?.code ===
-        "proposal_return_stage_invalid"
-      ) {
+      returningToDraft.current = false;
+      if (!isCurrent()) return;
+      const code = getApiErrorPayload(cause)?.error?.code;
+      if (code === "pool_grace_ended") {
+        setOpen(false);
+        setError(
+          "The grace period ended before your proposal could be returned to drafts.",
+        );
+        return;
+      }
+      if (code === "proposal_return_stage_invalid") {
         const redirected = await onStageChanged();
         if (redirected) return;
       }
@@ -56,13 +76,21 @@ export function ReturnProposalToDraftAction({
     }
   };
 
+  const alert = error ? (
+    <p role="alert" className="text-sm text-destructive">
+      {error}
+    </p>
+  ) : null;
+  if (closed) return alert;
   return (
     <>
+      {!open && alert}
       <Button
         ref={triggerRef}
         type="button"
         size="sm"
         variant="outline"
+        disabled={submitting}
         onClick={() => {
           setError(null);
           setOpen(true);
@@ -100,11 +128,7 @@ export function ReturnProposalToDraftAction({
             <li>The returned draft stays private until you publish it.</li>
             <li>A revised submission starts again in Proposal Pool.</li>
           </ul>
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
+          {alert}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"

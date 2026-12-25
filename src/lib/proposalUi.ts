@@ -1,3 +1,4 @@
+import { getBallotStats } from "@/lib/ballotStats";
 import { addressesReferToSameIdentity } from "@/lib/addressIdentity";
 import { parseRatio } from "@/lib/dtoParsers";
 import type { ChamberProposalPageDto } from "@/types/api";
@@ -51,6 +52,18 @@ export function viewerIsProposalAuthor(
   proposerAddress: string | null | undefined,
 ): boolean {
   return addressesReferToSameIdentity(viewerAddress, proposerAddress);
+}
+
+// The node whose objection triggered a system referendum is recorded as
+// its proposer, but retains the same ordinary vote as other active nodes.
+export function ordinaryVoteAuthorExcluded(
+  proposal: Pick<ChamberProposalPageDto, "voteKind" | "systemReferendum">,
+  viewerIsProposer: boolean,
+) {
+  return (
+    viewerIsProposer &&
+    !(proposal.voteKind === "referendum" && proposal.systemReferendum === true)
+  );
 }
 
 export function getProposalPoolVotingGate({
@@ -126,35 +139,13 @@ export function getProposalChamberPageDerivation({
   proposal,
   viewerAddress,
 }: ProposalChamberPageDerivationInput) {
-  const yesTotal = proposal.votes.yes;
-  const noTotal = proposal.votes.no;
-  const abstainTotal = proposal.votes.abstain;
-  const totalVotes = yesTotal + noTotal + abstainTotal;
-  const engaged = proposal.engagedVoters ?? proposal.engagedGovernors;
-  const eligibleVoters = Math.max(
-    1,
-    proposal.eligibleVoters ?? proposal.activeGovernors,
-  );
-  const quorumFraction =
-    proposal.thresholdContext?.quorumThreshold?.quorumFraction ??
-    proposal.attentionQuorum ??
-    0.33;
-  const quorumNeeded = proposal.quorumNeeded;
-  const quorumPercent = Math.round((engaged / eligibleVoters) * 100);
-  const quorumNeededPercent = Math.round(quorumFraction * 100);
-  const yesPercentOfQuorum =
-    engaged > 0 ? Math.round((yesTotal / engaged) * 100) : 0;
-  const yesPercentOfTotal =
-    totalVotes > 0 ? Math.round((yesTotal / totalVotes) * 100) : 0;
-  const noPercentOfTotal =
-    totalVotes > 0 ? Math.round((noTotal / totalVotes) * 100) : 0;
-  const abstainPercentOfTotal =
-    totalVotes > 0 ? Math.round((abstainTotal / totalVotes) * 100) : 0;
   const milestoneVoteIndex =
     typeof proposal.milestoneIndex === "number" && proposal.milestoneIndex > 0
       ? proposal.milestoneIndex
       : null;
   const referendumVote = proposal.voteKind === "referendum";
+  const vetoWindowOpen =
+    !proposal.vetoWindowClosed && proposal.timeLeft !== "Ended";
   const viewerIsProposer = viewerIsProposalAuthor(
     viewerAddress,
     proposal.proposerId,
@@ -183,29 +174,18 @@ export function getProposalChamberPageDerivation({
     : null;
 
   return {
-    abstainPercentOfTotal,
-    abstainTotal,
+    ...getBallotStats(proposal),
     chamberTitle,
-    engaged,
-    eligibleVoters,
     formationSummaryStats: proposalFormationSummaryStats(proposal),
     milestoneVoteIndex,
-    noPercentOfTotal,
-    noTotal,
-    ordinaryVoteClosed: proposal.ordinaryVoteClosed,
-    passingNeededPercent: 66.6,
-    quorumNeeded,
-    quorumNeededPercent,
-    quorumPercent,
-    referendumQuorumRuleLabel: "33.3% + 1",
+    ordinaryVoteClosed:
+      proposal.ordinaryVoteClosed ||
+      Boolean(proposal.votePassedAt) ||
+      !vetoWindowOpen,
     referendumVote,
     scoreLabel,
-    totalVotes,
-    vetoWindowOpen: proposal.timeLeft !== "Ended",
+    vetoWindowOpen,
     viewerIsProposer,
     viewerVoteLabel,
-    yesPercentOfQuorum,
-    yesPercentOfTotal,
-    yesTotal,
   };
 }

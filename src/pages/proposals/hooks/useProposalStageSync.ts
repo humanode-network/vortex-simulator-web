@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { NavigateFunction } from "react-router";
 import { useLocation, useNavigate } from "react-router";
 
@@ -19,6 +26,8 @@ type SyncToCanonicalStageInput = {
   currentSearch?: string;
   navigate: NavigateFunction;
   enforceVisibility?: boolean;
+  isCurrent?: () => boolean;
+  onSameStage?: (status: ProposalStatusDto) => void;
 };
 
 export function shouldNavigateToCanonicalRoute(
@@ -148,8 +157,14 @@ export async function syncToCanonicalProposalStage(
     return false;
   }
   const status = await apiProposalStatus(input.proposalId);
-  if (isEmbeddedVetoRouteOverride(input.currentPath, status)) return false;
-  if (!shouldNavigateToCanonicalRoute(input.currentPath, status)) return false;
+  if (input.isCurrent && !input.isCurrent()) return false;
+  if (
+    isEmbeddedVetoRouteOverride(input.currentPath, status) ||
+    !shouldNavigateToCanonicalRoute(input.currentPath, status)
+  ) {
+    input.onSameStage?.(status);
+    return false;
+  }
   storeTransitionNotice({
     route: status.canonicalRoute,
     message: formatProposalStageTransitionMessage(status),
@@ -158,56 +173,87 @@ export async function syncToCanonicalProposalStage(
   return true;
 }
 
+// A response can arrive after this proposal has unmounted or the viewer has
+// navigated to a different snapshot of the same proposal.
+export function useIsCurrentProposalLocation() {
+  const location = useLocation();
+  const activeLocation = useRef<typeof location | null>(null);
+
+  useLayoutEffect(() => {
+    activeLocation.current = location;
+    return () => {
+      activeLocation.current = null;
+    };
+  }, [location]);
+  return useCallback(() => activeLocation.current === location, [location]);
+}
+
 export function useProposalStageSync(
   proposalId: string | undefined,
+  options?: {
+    paused?: RefObject<boolean>;
+    onSameStage?: (status: ProposalStatusDto, refocused: boolean) => void;
+  },
 ): () => Promise<boolean> {
   const location = useLocation();
   const navigate = useNavigate();
-
-  const syncNow = useCallback(async (): Promise<boolean> => {
-    if (!proposalId) return false;
-    try {
-      return await syncToCanonicalProposalStage({
-        proposalId,
-        currentPath: location.pathname,
-        currentSearch: location.search,
-        navigate,
-        enforceVisibility: false,
-      });
-    } catch {
-      return false;
-    }
-  }, [location.pathname, location.search, navigate, proposalId]);
-
-  useEffect(() => {
-    if (!proposalId) return;
-    let active = true;
-
-    const poll = async () => {
-      if (!active) return;
+  const isCurrent = useIsCurrentProposalLocation();
+  const { paused, onSameStage } = options ?? {};
+  const callback = useRef(onSameStage);
+  useLayoutEffect(() => {
+    callback.current = onSameStage;
+  }, [onSameStage]);
+  const pending = useRef(0);
+  const refocused = useRef(false);
+  const syncNow = useCallback(
+    async (enforceVisibility = false): Promise<boolean> => {
+      if (!proposalId || !isCurrent() || paused?.current) return false;
+      if (enforceVisibility && pending.current) return false;
+      pending.current++;
       try {
-        await syncToCanonicalProposalStage({
+        return await syncToCanonicalProposalStage({
           proposalId,
           currentPath: location.pathname,
           currentSearch: location.search,
           navigate,
-          enforceVisibility: true,
+          enforceVisibility,
+          isCurrent: () => isCurrent() && !paused?.current,
+          // A manual sync after a command already reloads its own page.
+          onSameStage: enforceVisibility
+            ? (status) => {
+                callback.current?.(status, refocused.current);
+                refocused.current = false;
+              }
+            : undefined,
         });
       } catch {
-        // Route-level loaders already surface user-facing errors.
+        return false;
+      } finally {
+        pending.current--;
       }
+    },
+    [location, navigate, proposalId, isCurrent, paused],
+  );
+
+  useEffect(() => {
+    if (!proposalId) return;
+    const poll = () => void syncNow(true);
+    const onFocus = () => {
+      if (document.visibilityState !== "visible") return;
+      // Preserve the request for details if a status poll is in flight.
+      refocused.current = true;
+      poll();
     };
-
-    void poll();
-    const timer = window.setInterval(() => {
-      void poll();
-    }, PROPOSAL_STAGE_SYNC_INTERVAL_MS);
-
+    poll();
+    const timer = window.setInterval(poll, PROPOSAL_STAGE_SYNC_INTERVAL_MS);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
     return () => {
-      active = false;
       window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [location.pathname, location.search, navigate, proposalId]);
+  }, [proposalId, syncNow]);
 
   return syncNow;
 }

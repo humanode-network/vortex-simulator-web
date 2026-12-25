@@ -1,16 +1,31 @@
-import { HintLabel } from "@/components/Hint";
+import { ProposalPoolAttentionStats } from "../pool/ProposalPoolAttentionStats";
 import { StageDataTile } from "@/components/StageDataTile";
 import { Surface } from "@/components/Surface";
-import type {
-  ProposalChamberSnapshotProps,
-  ProposalPoolSnapshotProps,
-} from "./ProposalListStagePanelTypes";
+import {
+  hasLeftPool,
+  PoolVotingWindow,
+  usePoolGraceSecondsLeft,
+} from "../pool/PoolVotingWindow";
+import type { PoolProposalPageDto } from "@/types/api";
+import type { getBallotStats, getPoolStats } from "@/lib/ballotStats";
+
+type ProposalPoolSnapshotProps = {
+  pool: PoolProposalPageDto;
+  stats: ReturnType<typeof getPoolStats>;
+};
+
+type ProposalChamberSnapshotProps = {
+  formationEligible?: boolean;
+  timeLeft: string;
+  stats: ReturnType<typeof getBallotStats>;
+};
 
 export function ProposalPoolSnapshot({
-  downvotes,
-  upvotes,
+  pool,
   stats,
 }: ProposalPoolSnapshotProps) {
+  const { upvotes, downvotes, poolGraceEndsAt, thresholdContext } = pool;
+  const secondsLeft = usePoolGraceSecondsLeft(pool);
   return (
     <div className="space-y-3">
       <p className="text-sm font-semibold text-text">Quorum of attention</p>
@@ -24,43 +39,27 @@ export function ProposalPoolSnapshot({
         <span className="text-accent">{upvotes} upvotes</span>
         <span className="text-muted">·</span>
         <span className="text-destructive">{downvotes} downvotes</span>
-        <span className="text-muted">·</span>
-        <span className="text-text">
-          {stats.engaged} / {stats.activeGovernors} engaged
-        </span>
       </Surface>
-
-      <div className="grid gap-3 md:grid-cols-2">
-        <StageDataTile
-          title={
-            <HintLabel
-              termId="quorum_of_attention"
-              termText="Attention quorum"
-            />
-          }
-          description={`Engaged ${stats.engaged} / ${stats.engagedNeeded} governors`}
-          value={`${stats.attentionPercent}% / ${stats.attentionNeededPercent}%`}
-          tone={stats.meetsAttention ? "ok" : "warn"}
+      <ProposalPoolAttentionStats stats={stats} upvotes={upvotes} />
+      {hasLeftPool(pool) ? (
+        <p className="text-center text-sm text-muted">Pool voting has ended.</p>
+      ) : secondsLeft === 0 ? (
+        <p className="text-center text-sm text-muted">
+          The grace period has ended. Open the proposal to see the latest tally.
+        </p>
+      ) : (
+        <PoolVotingWindow
+          endsAt={poolGraceEndsAt}
+          secondsLeft={secondsLeft}
+          thresholdContext={thresholdContext}
         />
-        <StageDataTile
-          title={<HintLabel termId="upvote_floor" termText="Upvote floor" />}
-          description={`Upvotes ${upvotes} / ${stats.upvoteFloor} governors`}
-          value={`${stats.upvoteFloorProgressPercent}% / ${stats.upvoteFloorFractionPercent}%`}
-          tone={stats.meetsUpvoteFloor ? "ok" : "warn"}
-        />
-      </div>
-
-      <p className="text-xs text-muted">
-        To move to chamber vote, the pool must meet both the attention quorum
-        and the upvote floor.
-      </p>
+      )}
     </div>
   );
 }
 
 export function ProposalChamberSnapshot({
   formationEligible,
-  passingRule,
   stats,
   timeLeft,
 }: ProposalChamberSnapshotProps) {
@@ -115,13 +114,13 @@ export function ProposalChamberSnapshot({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <StageDataTile
           title="Voting quorum"
-          description={`Governors ${stats.engaged} / ${stats.activeGovernors} (needs ${stats.quorumNeeded})`}
+          description={`${stats.voterLabel} ${stats.engaged} / ${stats.eligibleVoters} (needs ${stats.quorumNeeded})`}
           value={`${stats.quorumPercent}% / ${stats.quorumNeededPercent}%`}
           tone={stats.meetsQuorum ? "ok" : "warn"}
         />
         <StageDataTile
           title="Passing"
-          description={passingRule}
+          description={stats.passingDetail}
           value={`${stats.yesPercentOfQuorum}% yes`}
           tone={stats.meetsPassing ? "ok" : "warn"}
         />
@@ -132,11 +131,13 @@ export function ProposalChamberSnapshot({
         />
       </div>
 
-      <p className="text-xs text-muted">
-        {formationEligible
-          ? "If this passes, it moves to Formation for execution."
-          : "If this passes, it stays a non-formation governance decision."}
-      </p>
+      {formationEligible !== undefined && (
+        <p className="text-xs text-muted">
+          {formationEligible
+            ? "If this passes, it moves to Formation for execution."
+            : "If this passes, it stays a non-formation governance decision."}
+        </p>
+      )}
     </div>
   );
 }

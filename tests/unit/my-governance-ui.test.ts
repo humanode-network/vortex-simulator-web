@@ -1,10 +1,16 @@
 import { expect, test } from "@rstest/core";
 import { networkShareSchema } from "../../src/lib/api/networkShare";
+import { formatDateTime } from "../../src/lib/dateTime";
+import {
+  canAppendGovernorOpportunities,
+  mergeGovernorOpportunityPages,
+} from "../../src/lib/governorOpportunityPages";
 
 import {
   formatDayHourMinute,
   formatNetworkSharePercent,
   getRequirementProgress,
+  governingStatusForCategories,
   governingStatusForProgress,
   governingStatusTermId,
   proposalRightsByTier,
@@ -12,6 +18,7 @@ import {
 } from "../../src/lib/myGovernanceUi";
 import {
   formatExposurePeriod,
+  forecastGovernorTarget,
   GOVERNOR_OPPORTUNITY_STAGES,
   GOVERNOR_OPPORTUNITY_STATE_OPTIONS,
   getActiveGovernorReasonCopy,
@@ -20,7 +27,6 @@ import {
   isGovernorOpportunityStage,
   isGovernorOpportunityState,
   isOutstandingGovernorOpportunity,
-  mergeGovernorOpportunityPages,
 } from "../../src/lib/governorOpportunityUi";
 
 test("getRequirementProgress formats capped tier requirement progress", () => {
@@ -96,6 +102,28 @@ test("governingStatusTermId maps labels to glossary term ids", () => {
   expect(governingStatusTermId("Losing status")).toBe(
     "governing_status_losing_status",
   );
+});
+
+test("live governing status caps surplus votes separately for Pool and chamber", () => {
+  const status = (pool: number, chamber: number, required = 1) =>
+    governingStatusForCategories([
+      { completed: pool, required },
+      { completed: chamber, required },
+    ])?.label;
+  expect(status(0, 2)).toBe("Losing status");
+  expect(status(4, 0)).toBe("Losing status");
+  expect(status(1, 1)).toBe("Stable");
+  expect(status(1, 2)).toBe("Ahead");
+  expect(status(0, 0, 0)).toBe("Stable");
+  expect(status(4, 1, 2)).toBe("Falling behind");
+  expect(status(4, 1, 3)).toBe("At risk");
+  expect(governingStatusForCategories([])).toBeNull();
+  expect(
+    governingStatusForCategories([
+      { completed: 0, required: 0 },
+      { completed: 1, required: 1 },
+    ])?.label,
+  ).toBe("Stable");
 });
 
 test("formatDayHourMinute formats time left", () => {
@@ -219,50 +247,6 @@ test("fair opportunity copy distinguishes exposure, completion, and exclusions",
   ).toContain("unrestricted exposure");
 });
 
-test("opportunity page merging preserves order and removes retry duplicates", () => {
-  const item = {
-    occurrenceId: "proposal:pool:opened",
-    proposalId: "proposal",
-    proposalTitle: "Proposal",
-    chamberId: "general",
-    chamberTitle: "General",
-    proposalStage: "pool" as const,
-    stage: "pool" as const,
-    state: "available" as const,
-    accountable: true,
-    canBecomeAccountable: true,
-    participated: false,
-    openedAt: "2026-08-25T00:00:00.000Z",
-    accountableAt: "2026-08-26T00:00:00.000Z",
-    closedAt: null,
-    exclusionReason: null,
-  };
-  const summary = { raw: 1, accountable: 1, completed: 0, required: 1 };
-  const current = {
-    exposureSeconds: 86_400,
-    activeGovernorReason: "not_evaluated_yet" as const,
-    pool: summary,
-    chamber: summary,
-    items: [item],
-    page: { offset: 0, limit: 20, total: 2, stage: null, state: null },
-  };
-  const fresh = {
-    ...current,
-    items: [
-      item,
-      {
-        ...item,
-        occurrenceId: "proposal:vote:opened",
-        stage: "vote" as const,
-      },
-    ],
-    page: { ...current.page, offset: 1 },
-  };
-
-  expect(mergeGovernorOpportunityPages(current, fresh).items).toHaveLength(2);
-  expect(mergeGovernorOpportunityPages(current, fresh).page.offset).toBe(1);
-});
-
 test("early participation is recorded without claiming completion", () => {
   const copy = getGovernorOpportunityStateCopy({
     occurrenceId: "proposal-early:pool:2026-08-01",
@@ -327,7 +311,9 @@ test("fair opportunity feed cards preserve canonical source and occurrence timin
   expect(item.meta).toBe("Media and Communications");
   expect(item.href).toBe("/app/proposals/proposal/chamber");
   expect(item.summaryPill).toBe("Exposure building");
-  expect(item.summary).toContain("becomes accountable");
+  expect(item.summary).toContain(
+    `Exposure is due at ${formatDateTime("2026-08-26T00:00:00.000Z")}`,
+  );
 });
 
 test("a late-era opportunity stays actionable without promising qualification credit", () => {
@@ -351,4 +337,234 @@ test("a late-era opportunity stays actionable without promising qualification cr
 
   expect(state.label).toBe("Available, not counted");
   expect(state.detail).toContain("not enough actionable time");
+});
+
+const openPool = {
+  occurrenceId: "policy:pool:opened",
+  proposalId: "policy",
+  proposalTitle: "Policy",
+  chamberId: "general",
+  chamberTitle: "General",
+  proposalStage: "pool",
+  stage: "pool",
+  state: "available",
+  accountable: true,
+  canBecomeAccountable: true,
+  participated: false,
+  openedAt: "2026-08-25T00:00:00.000Z",
+  accountableAt: "2026-08-26T00:00:00.000Z",
+  closedAt: null,
+  exclusionReason: null,
+} as const;
+
+const target = { raw: 2, accountable: 2, completed: 1, required: 1 };
+const targets = { pool: target, chamber: { ...target, completed: 0 } };
+
+function opportunityPages() {
+  const current = {
+    ...targets,
+    exposureSeconds: 86_400,
+    activeGovernorReason: "not_evaluated_yet" as const,
+    snapshotId: "initial",
+    items: [openPool],
+    page: { offset: 0, limit: 1, total: 2, stage: null, state: null },
+  };
+  const fresh = {
+    ...current,
+    items: [
+      {
+        ...openPool,
+        occurrenceId: "policy:vote:opened",
+        stage: "vote" as const,
+      },
+    ],
+    page: { ...current.page, offset: 1 },
+  };
+  return { current, fresh };
+}
+
+test("opportunity pages can only advance an unchanged ledger without overlap", () => {
+  const { current, fresh } = opportunityPages();
+  expect(canAppendGovernorOpportunities(current, fresh)).toBe(true);
+  for (const change of [
+    { snapshotId: "changed" },
+    { items: current.items },
+    { items: [] },
+    { page: { ...fresh.page, state: "available" as const } },
+    { page: { ...fresh.page, stage: "pool" as const } },
+    { page: { ...fresh.page, offset: 2 } },
+    { page: { ...fresh.page, total: 3 } },
+  ]) {
+    expect(
+      canAppendGovernorOpportunities(current, { ...fresh, ...change }),
+    ).toBe(false);
+  }
+});
+
+test("opportunity page merging preserves order and removes retry duplicates", () => {
+  const { current, fresh } = opportunityPages();
+  const merged = mergeGovernorOpportunityPages(current, {
+    ...fresh,
+    items: [...current.items, ...fresh.items],
+  });
+  expect(merged.items).toEqual([...current.items, ...fresh.items]);
+  expect(merged.page.offset).toBe(1);
+});
+
+test("a satisfied category remains optional while the other can still need votes", () => {
+  expect(getGovernorOpportunityStateCopy(openPool, targets).label).toBe(
+    "Optional vote",
+  );
+  expect(isOutstandingGovernorOpportunity(openPool, targets)).toBe(false);
+  const skipped = { ...openPool, state: "missed" as const };
+  expect(getGovernorOpportunityStateCopy(skipped, targets).tone).toBe(
+    "neutral",
+  );
+  const chamber = {
+    ...openPool,
+    stage: "vote" as const,
+    proposalStage: "vote" as const,
+  };
+  expect(isOutstandingGovernorOpportunity(chamber, targets)).toBe(true);
+  expect(getGovernorOpportunityStateCopy(chamber, targets).label).toBe(
+    "Counts toward target",
+  );
+  expect(
+    isOutstandingGovernorOpportunity(chamber, {
+      ...targets,
+      onEraRoster: false,
+    }),
+  ).toBe(false);
+  const closed = { ...chamber, votingClosed: true };
+  expect(getGovernorOpportunityStateCopy(closed, targets).label).toBe(
+    "Voting closed",
+  );
+  expect(isOutstandingGovernorOpportunity(closed, targets)).toBe(false);
+});
+
+test("pending exposure matters when it could raise the category target", () => {
+  const pending = { ...openPool, accountable: false };
+  const fourth = { ...targets, pool: { ...target, raw: 4, accountable: 3 } };
+  expect(isOutstandingGovernorOpportunity(pending, targets)).toBe(false);
+  expect(isOutstandingGovernorOpportunity(pending, fourth)).toBe(true);
+  expect(getGovernorOpportunityStateCopy(pending, fourth).label).toBe(
+    "Exposure building",
+  );
+  expect(
+    isOutstandingGovernorOpportunity(
+      { ...pending, canBecomeAccountable: false },
+      fourth,
+    ),
+  ).toBe(false);
+  expect(
+    isOutstandingGovernorOpportunity(
+      { ...pending, participated: true },
+      fourth,
+    ),
+  ).toBe(false);
+});
+
+test("a withdrawn stage acknowledges a ballot without claiming qualifying credit", () => {
+  const withdrawn = {
+    ...openPool,
+    accountable: false,
+    participated: true,
+    state: "closed_unaccountable" as const,
+    closedAt: "2026-08-25T05:10:00.000Z",
+    canBecomeAccountable: false,
+  };
+  const result = getGovernorOpportunityStateCopy(withdrawn, targets);
+  expect(result.label).toBe("Closed before exposure");
+  expect(result.detail).toContain("ballot was recorded");
+  expect(result.detail).toContain("neither a requirement nor credit");
+});
+
+test("pending stages forecast combined exposure across the entire category", () => {
+  const pending = { ...openPool, accountable: false };
+  const pool = { ...target, raw: 4, pending: 2, pendingCompleted: 0 };
+  const forecast = forecastGovernorTarget(pool);
+  expect(forecast).toMatchObject({ required: 2, remaining: 1 });
+  expect(
+    governorOpportunityToFeedItem(pending, { ...targets, pool }).summary,
+  ).toContain("you’ll need 1 more Pool vote.");
+  expect(isOutstandingGovernorOpportunity(pending, { ...targets, pool })).toBe(
+    true,
+  );
+  expect(
+    getGovernorOpportunityStateCopy(pending, { ...targets, pool }).label,
+  ).toBe("Exposure building");
+  const voted = { ...pool, pendingCompleted: 1 };
+  expect(forecastGovernorTarget(voted).remaining).toBe(0);
+  expect(
+    isOutstandingGovernorOpportunity(pending, { ...targets, pool: voted }),
+  ).toBe(false);
+  expect(
+    getGovernorOpportunityStateCopy(pending, { ...targets, pool: voted }).label,
+  ).toBe("Optional vote");
+  expect(governingStatusForCategories([pool])?.label).toBe("Stable");
+});
+
+test("only ballots early enough to cover a pending shortfall are urgent", () => {
+  const early = { ...openPool, accountable: false };
+  const late = { ...early, accountableAt: "2026-08-26T06:00:00.000Z" };
+  const risk = {
+    ...targets,
+    pool: {
+      raw: 3,
+      accountable: 0,
+      required: 0,
+      completed: 0,
+      pending: 3,
+      pendingCompleted: 1,
+      lastPendingShortfallAt: early.accountableAt,
+    },
+  };
+  expect(isOutstandingGovernorOpportunity(early, risk)).toBe(true);
+  expect(governorOpportunityToFeedItem(early, risk)).toMatchObject({
+    actionable: true,
+    summaryPill: "Vote before close",
+    summary: expect.stringContaining("later vote"),
+  });
+  expect(isOutstandingGovernorOpportunity(late, risk)).toBe(false);
+  expect(
+    isOutstandingGovernorOpportunity(early, { ...risk, bootstrapExempt: true }),
+  ).toBe(false);
+  expect(
+    isOutstandingGovernorOpportunity(
+      { ...early, votingRestricted: true },
+      risk,
+    ),
+  ).toBe(false);
+  expect(
+    isOutstandingGovernorOpportunity({ ...early, awaitingTally: true }, risk),
+  ).toBe(false);
+});
+
+test("current restrictions and pending tallies suppress prompts without treating a ballot as missed", () => {
+  const item = {
+    ...openPool,
+    exclusionReason: "court_voting_restriction" as const,
+  };
+  const restricted = { ...item, votingRestricted: true };
+  expect(isOutstandingGovernorOpportunity(restricted)).toBe(false);
+  expect(getGovernorOpportunityStateCopy(restricted).label).toBe(
+    "Voting restricted",
+  );
+  expect(isOutstandingGovernorOpportunity(item)).toBe(true);
+  const paused = { ...item, awaitingTally: true };
+  expect(isOutstandingGovernorOpportunity(paused)).toBe(false);
+  expect(
+    getGovernorOpportunityStateCopy({ ...paused, state: "missed" }).label,
+  ).toBe("Awaiting tally");
+  const early = {
+    ...openPool,
+    stage: "vote" as const,
+    votingClosed: true,
+    participated: true,
+    accountable: false,
+  };
+  expect(getGovernorOpportunityStateCopy(early).detail).toContain(
+    "ballot was recorded",
+  );
+  expect(isOutstandingGovernorOpportunity(early)).toBe(false);
 });

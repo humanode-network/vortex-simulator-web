@@ -3,16 +3,16 @@ import { test, expect } from "@rstest/core";
 import {
   DEFAULT_PROPOSAL_LIST_FILTERS,
   filterProposalList,
-  getChamberProposalListStats,
   getPoolProposalListStats,
   getProposalChamberFilterOptions,
   getProposalListFilterConfig,
   getProposalListKeyStats,
   getProposalListLoadingMessage,
   getProposalListPrimaryHref,
-  hasFinishedRoute,
   isEndedProposal,
 } from "../../src/lib/proposalListUi";
+import { getBallotStats } from "../../src/lib/ballotStats";
+import { hasFinishedRoute } from "../../src/lib/proposalRoutes";
 import type { ProposalListItemDto } from "../../src/types/api";
 
 function proposalFixture(
@@ -82,14 +82,14 @@ test("getPoolProposalListStats derives attention and upvote floor metrics", () =
   });
 });
 
-test("getChamberProposalListStats derives quorum, passing, and bar widths", () => {
+test("getBallotStats derives quorum, passing, and bar widths", () => {
   expect(
-    getChamberProposalListStats({
+    getBallotStats({
       activeGovernors: 3,
       quorumNeeded: 2,
       votes: { yes: 2, no: 1, abstain: 0 },
     }),
-  ).toEqual({
+  ).toMatchObject({
     activeGovernors: 3,
     yesTotal: 2,
     noTotal: 1,
@@ -99,9 +99,10 @@ test("getChamberProposalListStats derives quorum, passing, and bar widths", () =
     quorumNeeded: 2,
     quorumPercent: 100,
     quorumNeededPercent: 67,
-    yesPercentOfQuorum: 67,
+    yesPercentOfQuorum: 66.7,
     meetsQuorum: true,
     meetsPassing: true,
+    yesNeeded: 2,
     yesWidth: 66.66666666666666,
     noWidth: 33.33333333333333,
     abstainWidth: 0,
@@ -251,6 +252,13 @@ test("isEndedProposal and hasFinishedRoute identify terminal cards", () => {
   ).toBe(true);
   expect(isEndedProposal(proposalFixture({ stage: "pool" }))).toBe(false);
   expect(hasFinishedRoute("/app/proposals/p1/finished")).toBe(true);
+  expect(hasFinishedRoute("/proposals/p1/finished?tab=history")).toBe(true);
+  expect(hasFinishedRoute("/app/proposals/finished-products-bbcc/pp")).toBe(
+    false,
+  );
+  expect(hasFinishedRoute("/proposals/finished-products-bbcc/chamber")).toBe(
+    false,
+  );
   expect(hasFinishedRoute("/app/proposals/p1/pp")).toBe(false);
 });
 

@@ -91,7 +91,16 @@ function optionalStringValue(value: unknown): string | undefined {
   return normalized || undefined;
 }
 
-function normalizeTimelineItems(value: unknown): ProposalDraftForm["timeline"] {
+function amountValue(value: unknown, approved: boolean): string {
+  return approved && typeof value === "number" && Number.isFinite(value)
+    ? String(value)
+    : stringValue(value);
+}
+
+function normalizeTimelineItems(
+  value: unknown,
+  approved: boolean,
+): ProposalDraftForm["timeline"] {
   if (!Array.isArray(value)) return cloneDraft(DEFAULT_DRAFT).timeline;
   return value.flatMap((item, index) => {
     if (!isRecord(item)) return [];
@@ -100,7 +109,7 @@ function normalizeTimelineItems(value: unknown): ProposalDraftForm["timeline"] {
         id: optionalStringValue(item.id) ?? `milestone-${index + 1}`,
         title: stringValue(item.title),
         timeframe: stringValue(item.timeframe),
-        budgetHmnd: stringValue(item.budgetHmnd),
+        budgetHmnd: amountValue(item.budgetHmnd, approved),
       },
     ];
   });
@@ -142,6 +151,7 @@ function normalizeOpenSlotNeeds(
 
 function normalizeBudgetItems(
   value: unknown,
+  approved: boolean,
 ): ProposalDraftForm["budgetItems"] {
   if (!Array.isArray(value)) return cloneDraft(DEFAULT_DRAFT).budgetItems;
   return value.flatMap((item, index) => {
@@ -150,7 +160,7 @@ function normalizeBudgetItems(
       {
         id: optionalStringValue(item.id) ?? `budget-${index + 1}`,
         description: stringValue(item.description),
-        amount: stringValue(item.amount),
+        amount: amountValue(item.amount, approved),
       },
     ];
   });
@@ -200,13 +210,16 @@ export function normalizeSessionDraft(parsed: unknown): ProposalDraftForm {
   const source: Record<string, unknown> = isRecord(parsed) ? parsed : {};
   const proposalType = source.proposalType;
   const metaGovernance = normalizeMetaGovernance(source.metaGovernance);
+  const resubmitsProposalId = optionalStringValue(source.resubmitsProposalId);
+  const approved = Boolean(
+    resubmitsProposalId && source.fundedMilestone === true,
+  );
   return {
     ...cloneDraft(DEFAULT_DRAFT),
     title: stringValue(source.title),
     chamberId: stringValue(source.chamberId),
-    ...(optionalStringValue(source.resubmitsProposalId)
-      ? { resubmitsProposalId: optionalStringValue(source.resubmitsProposalId) }
-      : {}),
+    ...(resubmitsProposalId ? { resubmitsProposalId } : {}),
+    ...(approved ? { fundedMilestone: true as const } : {}),
     ...(optionalStringValue(source.initiativeId)
       ? { initiativeId: optionalStringValue(source.initiativeId) }
       : {}),
@@ -230,14 +243,14 @@ export function normalizeSessionDraft(parsed: unknown): ProposalDraftForm {
         ? proposalType
         : DEFAULT_DRAFT.proposalType,
     metaGovernance,
-    timeline: normalizeTimelineItems(source.timeline),
+    timeline: normalizeTimelineItems(source.timeline, approved),
     outputs: normalizeLinkItems(
       source.outputs,
       DEFAULT_DRAFT.outputs,
       "output",
     ),
     openSlotNeeds: normalizeOpenSlotNeeds(source.openSlotNeeds),
-    budgetItems: normalizeBudgetItems(source.budgetItems),
+    budgetItems: normalizeBudgetItems(source.budgetItems, approved),
     aboutMe: stringValue(source.aboutMe),
     attachments: normalizeLinkItems(source.attachments, [], "attachment"),
     agreeRules: source.agreeRules === true,

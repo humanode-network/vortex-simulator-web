@@ -12,14 +12,26 @@ import {
   getGovernorOpportunityStateCopy,
 } from "@/lib/governorOpportunityUi";
 import { getProposalHrefForStage } from "@/lib/proposalListUi";
-import type { GovernorOpportunityItemDto } from "@/types/api";
+import type {
+  GovernorOpportunityAccountingDto,
+  GovernorOpportunityItemDto,
+} from "@/types/api";
 
 export function GovernorOpportunityRecord({
+  accounting,
   item,
 }: {
+  accounting: GovernorOpportunityAccountingDto;
   item: GovernorOpportunityItemDto;
 }) {
-  const state = getGovernorOpportunityStateCopy(item);
+  const state = getGovernorOpportunityStateCopy(item, accounting);
+  const showExposure =
+    accounting.onEraRoster !== false &&
+    (item.accountable ||
+      (item.canBecomeAccountable &&
+        !item.votingClosed &&
+        !item.awaitingTally &&
+        !item.closedAt));
 
   return (
     <GlassyTile className="grid gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto]">
@@ -49,10 +61,12 @@ export function GovernorOpportunityRecord({
             label="Opened"
             value={formatDateTime(item.openedAt)}
           />
-          <GlassyKeyValue
-            label="Exposure reached"
-            value={formatDateTime(item.accountableAt)}
-          />
+          {showExposure ? (
+            <GlassyKeyValue
+              label={item.accountable ? "Exposure reached" : "Exposure due"}
+              value={formatDateTime(item.accountableAt)}
+            />
+          ) : null}
           {item.closedAt ? (
             <GlassyKeyValue
               label="Closed"

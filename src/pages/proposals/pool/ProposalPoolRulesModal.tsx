@@ -1,41 +1,41 @@
 import { Modal } from "@/components/Modal";
 import { Button } from "@/components/primitives/button";
 import { Surface } from "@/components/Surface";
+import type { PoolVoteDirection } from "@/lib/apiClient";
 import { formatLoadError } from "@/lib/errorFormatting";
 
-export type PoolVoteAction = "upvote" | "downvote";
-
 type ProposalPoolRulesModalProps = {
+  canVote: boolean;
   checked: boolean;
   error: string | null;
   onCheckedChange: (checked: boolean) => void;
   onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  pendingAction: PoolVoteAction | null;
+  pendingDirection: PoolVoteDirection | null;
   rules: string[];
   submitting: boolean;
 };
 
 export const ProposalPoolRulesModal: React.FC<ProposalPoolRulesModalProps> = ({
+  canVote,
   checked,
   error,
   onCheckedChange,
   onConfirm,
   onOpenChange,
   open,
-  pendingAction,
+  pendingDirection,
   rules,
   submitting,
 }) => {
-  const confirmDisabled = !checked || submitting || !pendingAction;
-  const confirmingDownvote = pendingAction === "downvote";
-  const confirmLabel = confirmingDownvote
-    ? submitting
-      ? "Submitting..."
-      : "Confirm downvote"
-    : submitting
-      ? "Submitting..."
+  const confirmDisabled =
+    !canVote || !checked || submitting || !pendingDirection;
+  const confirmingDownvote = pendingDirection === "down";
+  const confirmLabel = submitting
+    ? "Submitting..."
+    : confirmingDownvote
+      ? "Confirm downvote"
       : "Confirm upvote";
 
   return (
@@ -57,6 +57,7 @@ export const ProposalPoolRulesModal: React.FC<ProposalPoolRulesModalProps> = ({
             type="button"
             size="compact"
             variant="ghost"
+            disabled={submitting}
             onClick={() => onOpenChange(false)}
           >
             Close
@@ -80,6 +81,7 @@ export const ProposalPoolRulesModal: React.FC<ProposalPoolRulesModalProps> = ({
             type="checkbox"
             className="h-4 w-4 accent-primary"
             checked={checked}
+            disabled={submitting}
             onChange={(event) => onCheckedChange(event.target.checked)}
           />
           <label htmlFor="rules-confirm" className="text-sm text-text">
@@ -91,6 +93,7 @@ export const ProposalPoolRulesModal: React.FC<ProposalPoolRulesModalProps> = ({
             type="button"
             size="sm"
             variant="outline"
+            disabled={submitting}
             onClick={() => onOpenChange(false)}
           >
             Cancel
@@ -106,7 +109,7 @@ export const ProposalPoolRulesModal: React.FC<ProposalPoolRulesModalProps> = ({
           </Button>
         </div>
         {error ? (
-          <p className="mt-3 text-sm text-destructive">
+          <p role="alert" className="mt-3 text-sm text-destructive">
             {formatLoadError(error)}
           </p>
         ) : null}
