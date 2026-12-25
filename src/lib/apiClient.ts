@@ -20,6 +20,7 @@ import type {
   GetHumansResponse,
   GetInvisionResponse,
   GetMyGovernanceResponse,
+  GetPreviousEraResultResponse,
   GetProposalDraftsResponse,
   GetPublicProposalDraftsResponse,
   GetProposalsResponse,
@@ -649,6 +650,16 @@ export async function apiMyGovernance(input?: {
     return await apiGet<GetMyGovernanceResponse>("/api/my-governance");
   }
   return await apiGet<GetMyGovernanceResponse>(`/api/my-governance?${query}`);
+}
+
+export function apiPreviousEraResult(offset: number, limit: number) {
+  const query = new URLSearchParams({
+    opportunityOffset: String(offset),
+    opportunityLimit: String(limit),
+  });
+  return apiGet<GetPreviousEraResultResponse>(
+    `/api/my-governance/previous-era?${query}`,
+  );
 }
 
 export async function apiLegitimacyObjectSet(input: {

@@ -598,6 +598,8 @@ export type GovernorOpportunitySummaryDto = {
   required: number;
   pending?: number;
   pendingCompleted?: number;
+  pendingEarlier?: number;
+  pendingCreditAt?: string;
   lastPendingShortfallAt?: string;
 };
 export type GovernorOpportunityItemDto = {
@@ -612,6 +614,12 @@ export type GovernorOpportunityItemDto = {
   accountable: boolean;
   canBecomeAccountable: boolean;
   participated: boolean;
+  participatedAt?: string;
+  openingEra?: number;
+  milestoneIndex?: number;
+  snapshotId?: string;
+  recovered?: boolean;
+  carriedCredit?: boolean;
   votingClosed?: boolean;
   votingRestricted?: boolean;
   awaitingTally?: boolean;
@@ -638,6 +646,27 @@ export type GovernorOpportunityAccountingDto = {
   };
 };
 export type { NetworkShareDto } from "@/lib/api/networkShare";
+
+export type PreviousEraResultDto = {
+  era: number;
+  rolledAt: string;
+  status: string;
+  assessmentReason: ActiveGovernorReasonDto;
+  isActiveNextEra: boolean;
+  requiredTotal: number;
+  completedTotal: number;
+  accountingVersion: number;
+  pool: GovernorOpportunitySummaryDto | null;
+  chamber: GovernorOpportunitySummaryDto | null;
+  historyAvailable: boolean;
+  items: GovernorOpportunityItemDto[];
+  page: { offset: number; limit: number; total: number };
+};
+
+export type GetPreviousEraResultResponse = {
+  viewerAddress: string;
+  result: PreviousEraResultDto | null;
+};
 
 export type GetMyGovernanceResponse = {
   viewerAddress?: string | null;

@@ -470,20 +470,25 @@ const Guide: React.FC = () => {
               subtitle="Your tier, eligibility, and what you need to do next."
             >
               <p>
-                Your previous assessment determines your current Active status.
-                This era’s Pool and Chamber votes determine your next
-                assessment.
+                Your previous assessment sets your current Active status. The
+                projection for next era assumes pending stages stay open long
+                enough to count and nothing else changes.
               </p>
               <ul className="list-disc space-y-2 pl-5">
                 <li>
-                  Progress uses votes that already count. The projection also
-                  includes pending stages and assumes they stay open long enough
-                  to count.
+                  Open <strong>Current era voting history</strong> to see which
+                  votes count, which are pending and where you can still vote.
                 </li>
                 <li>
-                  Review opportunity history to see which votes earned credit
-                  and which ballots are still open. An optional backup can help
-                  if a pending stage closes early.
+                  Expand the previous era’s result to see the Pool and Chamber
+                  targets, your credits and why you received your current
+                  status.
+                </li>
+                <li>
+                  Open <strong>How qualification works</strong> for the
+                  one-third rule and the exposure period. Your first eligible
+                  vote on a stage opened in an earlier era can earn credit this
+                  era without raising anyone’s target.
                 </li>
               </ul>
             </GuideSection>

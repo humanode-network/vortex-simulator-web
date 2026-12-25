@@ -16,19 +16,16 @@ import { getProposalHrefForStage } from "@/lib/proposalListUi";
 export const GOVERNOR_OPPORTUNITY_STAGES: ReadonlyArray<{
   value: GovernorOpportunityStageDto;
   label: string;
-  requirementLabel: string;
   summaryKey: "pool" | "chamber";
 }> = [
   {
     value: "pool",
     label: "Proposal Pool",
-    requirementLabel: "Pool votes this era",
     summaryKey: "pool",
   },
   {
     value: "vote",
     label: "Chamber Vote",
-    requirementLabel: "Chamber votes this era",
     summaryKey: "chamber",
   },
 ];
@@ -118,7 +115,8 @@ export function forecastGovernorTarget(
   fallbackPending = 0,
 ) {
   const pending = category.pending ?? fallbackPending;
-  const recorded = category.pendingCompleted ?? 0;
+  const recorded =
+    (category.pendingCompleted ?? 0) + (category.pendingEarlier ?? 0);
   const required = pending
     ? Math.ceil((category.accountable + pending) / 3)
     : category.required;
@@ -177,6 +175,13 @@ function describeOpportunity(
   tone: GlassyStatusTone;
 } {
   const state = OPPORTUNITY_STATE_COPY[item.state];
+  if (!exempt && item.carriedCredit) {
+    return {
+      label: "Credited this era",
+      detail: `Voting opened in era ${item.openingEra}. Your first vote earns credit this era without raising the target.`,
+      tone: "ok",
+    };
+  }
   if (item.awaitingTally && item.state !== "excluded") {
     return {
       label: "Awaiting tally",
@@ -339,17 +344,18 @@ export function formatGovernorOpportunityStage(
 
 export function formatExposurePeriod(seconds: number): string {
   const duration = Math.max(0, Math.floor(seconds));
-  if (duration < 60) return `${duration}s`;
-  if (duration < 3600) {
-    const minutes = duration / 60;
-    return Number.isInteger(minutes) ? `${minutes}m` : `${minutes.toFixed(1)}m`;
-  }
-  if (duration < 86_400) {
-    const hours = duration / 3600;
-    return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
-  }
-  const days = duration / 86_400;
-  return Number.isInteger(days) ? `${days}d` : `${days.toFixed(1)}d`;
+  const [unit, scale] =
+    duration >= 3600
+      ? (["hour", 3600] as const)
+      : duration >= 60
+        ? (["minute", 60] as const)
+        : (["second", 1] as const);
+  return new Intl.NumberFormat("en", {
+    style: "unit",
+    unit,
+    unitDisplay: "long",
+    maximumFractionDigits: 1,
+  }).format(duration / scale);
 }
 
 export function isOutstandingGovernorOpportunity(

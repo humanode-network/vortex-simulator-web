@@ -215,10 +215,10 @@ test("fair opportunity copy distinguishes exposure, completion, and exclusions",
   expect(isGovernorOpportunityStage("build")).toBe(false);
   expect(isGovernorOpportunityState("missed")).toBe(true);
   expect(isGovernorOpportunityState("unknown")).toBe(false);
-  expect(formatExposurePeriod(86_400)).toBe("1d");
-  expect(formatExposurePeriod(1_800)).toBe("30m");
-  expect(formatExposurePeriod(5_400)).toBe("1.5h");
-  expect(formatExposurePeriod(45)).toBe("45s");
+  expect(formatExposurePeriod(86_400)).toBe("24 hours");
+  expect(formatExposurePeriod(1_800)).toBe("30 minutes");
+  expect(formatExposurePeriod(5_400)).toBe("1.5 hours");
+  expect(formatExposurePeriod(45)).toBe("45 seconds");
   expect(
     getActiveGovernorReasonCopy("no_accountable_opportunities").label,
   ).toBe("No accountable opportunities");
@@ -511,6 +511,36 @@ test("a withdrawn stage acknowledges a ballot without claiming qualifying credit
   expect(result.label).toBe("Closed before exposure");
   expect(result.detail).toContain("ballot was recorded");
   expect(result.detail).toContain("neither a requirement nor credit");
+});
+
+test("pending first votes on older stages cover a shortfall without raising the target", () => {
+  const category = {
+    raw: 3,
+    accountable: 3,
+    completed: 0,
+    required: 1,
+    pending: 0,
+    pendingEarlier: 1,
+  };
+  expect(forecastGovernorTarget(category)).toMatchObject({
+    pending: 0,
+    recorded: 1,
+    required: 1,
+    remaining: 0,
+  });
+  expect(
+    getGovernorOpportunityStateCopy({
+      ...openPool,
+      openingEra: 8,
+      participated: true,
+      state: "completed",
+      accountable: false,
+      carriedCredit: true,
+    }),
+  ).toMatchObject({
+    label: "Credited this era",
+    detail: expect.stringContaining("era 8"),
+  });
 });
 
 test("pending stages forecast combined exposure across the entire category", () => {

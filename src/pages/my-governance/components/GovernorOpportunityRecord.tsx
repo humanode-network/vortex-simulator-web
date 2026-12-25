@@ -12,6 +12,7 @@ import {
   getGovernorOpportunityStateCopy,
 } from "@/lib/governorOpportunityUi";
 import { getProposalHrefForStage } from "@/lib/proposalListUi";
+import { getVoteHistoryHref } from "@/lib/voteHistoryHref";
 import type {
   GovernorOpportunityAccountingDto,
   GovernorOpportunityItemDto,
@@ -28,6 +29,7 @@ export function GovernorOpportunityRecord({
   const showExposure =
     accounting.onEraRoster !== false &&
     (item.accountable ||
+      item.carriedCredit ||
       (item.canBecomeAccountable &&
         !item.votingClosed &&
         !item.awaitingTally &&
@@ -41,16 +43,22 @@ export function GovernorOpportunityRecord({
             <GlassyTileHeading>
               <Link
                 className="break-words hover:text-primary hover:underline"
-                to={getProposalHrefForStage(
-                  item.proposalId,
-                  item.proposalStage,
-                )}
+                to={
+                  item.closedAt || item.votingClosed
+                    ? getVoteHistoryHref(item)
+                    : getProposalHrefForStage(
+                        item.proposalId,
+                        item.proposalStage,
+                      )
+                }
               >
                 {item.proposalTitle}
               </Link>
             </GlassyTileHeading>
             <p className="mt-1 text-xs text-muted">
               {formatGovernorOpportunityStage(item.stage)} / {item.chamberTitle}
+              {item.milestoneIndex != null &&
+                ` · Milestone ${item.milestoneIndex}`}
             </p>
           </div>
           <GlassyStatusChip tone={state.tone}>{state.label}</GlassyStatusChip>
@@ -58,12 +66,22 @@ export function GovernorOpportunityRecord({
         <p className="text-sm leading-6 text-muted">{state.detail}</p>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <GlassyKeyValue
-            label="Opened"
+            label={item.recovered ? "Earlier vote recognized" : "Opened"}
             value={formatDateTime(item.openedAt)}
           />
+          {item.participatedAt && !item.recovered && (
+            <GlassyKeyValue
+              label="Voted"
+              value={formatDateTime(item.participatedAt)}
+            />
+          )}
           {showExposure ? (
             <GlassyKeyValue
-              label={item.accountable ? "Exposure reached" : "Exposure due"}
+              label={
+                item.accountable || item.carriedCredit
+                  ? "Exposure reached"
+                  : "Exposure due"
+              }
               value={formatDateTime(item.accountableAt)}
             />
           ) : null}
