@@ -13,6 +13,7 @@ import { Card, CardContent, CardFooter } from "@/components/primitives/card";
 import { Label } from "@/components/primitives/label";
 import { Select } from "@/components/primitives/select";
 import {
+  governanceIdentityStatuses,
   isLikelyHumanodeAddress,
   type HumanNodesSortBy,
 } from "@/lib/humanNodesUi";
@@ -119,18 +120,13 @@ export function HumanNodesResultsCard({
                   ),
                 },
                 { label: "Faction", value: factionName },
-                {
-                  label: "Governor",
-                  value: node.active.governor ? "Yes" : "No",
-                },
-                {
-                  label: "Active governor",
-                  value: node.active.governorActive ? "Active" : "Not active",
-                },
-                {
-                  label: "Human node",
-                  value: node.active.humanNodeActive ? "Active" : "Inactive",
-                },
+                ...Object.values(
+                  governanceIdentityStatuses({
+                    governor: node.active.governor,
+                    activeGovernor: node.active.governorActive,
+                    humanNode: node.active.humanNodeActive,
+                  }),
+                ),
                 {
                   label: "Main chamber",
                   value: chambersById[node.chamber]?.name ?? node.chamber,

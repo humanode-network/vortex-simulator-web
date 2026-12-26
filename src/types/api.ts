@@ -480,6 +480,13 @@ export type InvisionGovernanceStateDto = {
   summary?: string;
   drivers?: string[];
   metrics: InvisionGovernanceMetricDto[];
+  governors?: {
+    era: number;
+    total: number;
+    active: number;
+    activeEstimate?: "snapshot" | "bootstrap";
+    openingRoster: number | null;
+  };
 };
 export type InvisionStabilityComponentDto = {
   label: string;
@@ -592,6 +599,8 @@ export type GovernorOpportunitySummaryDto = {
   required: number;
   pending?: number;
   pendingCompleted?: number;
+  pendingEarlier?: number;
+  pendingCreditAt?: string;
   lastPendingShortfallAt?: string;
 };
 export type GovernorOpportunityItemDto = {
@@ -606,6 +615,13 @@ export type GovernorOpportunityItemDto = {
   accountable: boolean;
   canBecomeAccountable: boolean;
   participated: boolean;
+  participatedAt?: string;
+  openingEra?: number;
+  milestoneIndex?: number;
+  snapshotId?: string;
+  recovered?: boolean;
+  carriedCredit?: boolean;
+  creditOnly?: boolean;
   votingClosed?: boolean;
   votingRestricted?: boolean;
   awaitingTally?: boolean;
@@ -632,6 +648,27 @@ export type GovernorOpportunityAccountingDto = {
   };
 };
 export type { NetworkShareDto } from "@/lib/api/networkShare";
+
+export type PreviousEraResultDto = {
+  era: number;
+  rolledAt: string;
+  status: string;
+  assessmentReason: ActiveGovernorReasonDto;
+  isActiveNextEra: boolean;
+  requiredTotal: number;
+  completedTotal: number;
+  accountingVersion: number;
+  pool: GovernorOpportunitySummaryDto | null;
+  chamber: GovernorOpportunitySummaryDto | null;
+  historyAvailable: boolean;
+  items: GovernorOpportunityItemDto[];
+  page: { offset: number; limit: number; total: number };
+};
+
+export type GetPreviousEraResultResponse = {
+  viewerAddress: string;
+  result: PreviousEraResultDto | null;
+};
 
 export type GetMyGovernanceResponse = {
   viewerAddress?: string | null;
@@ -966,6 +1003,7 @@ export type PoolProposalPageDto = {
     quorumThreshold: {
       stage: "pool";
       denominator: number;
+      snapshotActiveGovernors?: number;
       source: "snapshot" | "fallback";
       snapshotEra: number | null;
       snapshotCapturedAt: string | null;

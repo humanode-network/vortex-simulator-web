@@ -20,6 +20,7 @@ import type {
   GetHumansResponse,
   GetInvisionResponse,
   GetMyGovernanceResponse,
+  GetPreviousEraResultResponse,
   GetProposalDraftsResponse,
   GetPublicProposalDraftsResponse,
   GetProposalsResponse,
@@ -196,11 +197,21 @@ export async function apiProposalPoolPage(
   return await apiGet<PoolProposalPageDto>(`/api/proposals/${id}/pool`);
 }
 
+export type ProposalTimelineQuery = {
+  snapshotId?: string | null;
+  snapshotStage?: string | null;
+};
+
 export async function apiProposalTimeline(
   id: string,
+  { snapshotId, snapshotStage }: ProposalTimelineQuery = {},
 ): Promise<GetProposalTimelineResponse> {
+  const params = new URLSearchParams();
+  if (snapshotId != null) params.set("snapshotId", snapshotId);
+  else if (snapshotStage != null) params.set("snapshotStage", snapshotStage);
+  const qs = params.size ? `?${params}` : "";
   return await apiGet<GetProposalTimelineResponse>(
-    `/api/proposals/${id}/timeline`,
+    `/api/proposals/${encodeURIComponent(id)}/timeline${qs}`,
   );
 }
 
@@ -649,6 +660,16 @@ export async function apiMyGovernance(input?: {
     return await apiGet<GetMyGovernanceResponse>("/api/my-governance");
   }
   return await apiGet<GetMyGovernanceResponse>(`/api/my-governance?${query}`);
+}
+
+export function apiPreviousEraResult(offset: number, limit: number) {
+  const query = new URLSearchParams({
+    opportunityOffset: String(offset),
+    opportunityLimit: String(limit),
+  });
+  return apiGet<GetPreviousEraResultResponse>(
+    `/api/my-governance/previous-era?${query}`,
+  );
 }
 
 export async function apiLegitimacyObjectSet(input: {

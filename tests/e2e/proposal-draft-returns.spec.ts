@@ -278,6 +278,93 @@ async function prepareUpvote(page: Page) {
   return rules;
 }
 
+function recoveredPool(): PoolProposalPageDto {
+  return {
+    ...poolPage,
+    viewerAddress: other,
+    viewerVote: "down",
+    downvotes: 1,
+    upvotes: 0,
+    poolGraceEndsAt: null,
+    thresholdContext: {
+      activityThreshold: {
+        categories: ["pool"],
+        qualificationEra: 8,
+        activationEra: 9,
+      },
+      quorumThreshold: {
+        stage: "pool",
+        denominator: 5,
+        source: "snapshot",
+        snapshotEra: 9,
+        snapshotCapturedAt: "2026-12-25T12:13:31.537Z",
+        attentionQuorumFraction: 0.3,
+        upvoteFloorFraction: 0.1,
+      },
+    },
+  };
+}
+
+test("a minimum quorum basis of one never invents an Active Governor", async ({
+  page,
+}) => {
+  const pool = recoveredPool();
+  pool.viewerVote = null;
+  pool.downvotes = 0;
+  pool.activeGovernors = 1;
+  Object.assign(pool.thresholdContext!.quorumThreshold, {
+    denominator: 1,
+    snapshotActiveGovernors: 0,
+  });
+  await installProposalFixtures(page, { viewer: other, pool });
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  await expect(
+    page.getByText(
+      "0 eligible Active Governors at opening · Minimum quorum basis of 1",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("0 / 1 engaged")).toBeVisible();
+  await expect(page.getByText("0 / 1 upvotes")).toBeVisible();
+});
+
+test("an existing Pool vote stands until the voter chooses the opposite direction", async ({
+  page,
+}) => {
+  const pool = recoveredPool();
+  const commands: unknown[] = [];
+  await installProposalFixtures(page, {
+    viewer: other,
+    pool,
+    onCommand(body) {
+      commands.push(body.payload);
+      pool.viewerVote = "up";
+      pool.upvotes = 1;
+      pool.downvotes = 0;
+    },
+  });
+  await page.goto(`/app/proposals/${proposalId}/pp`);
+  await expect(
+    page.getByText("Saved quorum basis · 5 Governors for this Pool"),
+  ).toBeVisible();
+  const up = page.getByRole("button", { name: /Upvote/ });
+  const down = page.getByRole("button", { name: /Downvote/ });
+  await expect(down).toBeDisabled();
+  await expect(down).toHaveAttribute("aria-pressed", "true");
+  await expect(up).toBeEnabled();
+  await expect(page.getByText("1 / 2 engaged")).toBeVisible();
+  expect(commands).toEqual([]);
+
+  const rules = await prepareUpvote(page);
+  await rules.getByRole("button", { name: "Confirm upvote" }).click();
+  await expect(up).toBeDisabled();
+  await expect(down).toBeEnabled();
+  await expect(page.getByText("Your vote · Upvote")).toBeVisible();
+  await expect(page.getByText("1 / 2 engaged")).toBeVisible();
+  expect(commands).toEqual([
+    { proposalId, expectedActorAddress: other, direction: "up" },
+  ]);
+});
+
 test("a Pool never shows a new wallet's ballot while the old session check is pending", async ({
   page,
 }) => {
@@ -1313,12 +1400,19 @@ test("Urgent drops the expanded Pool when voting closes, then shows a reopened P
   await expect(page.getByText(/The grace period has ended/)).toHaveCount(0);
 });
 
-test("a historical Pool view has no live voting or return controls", async ({
+test("an unresolved Pool history link never claims voting has ended or exposes live controls", async ({
   page,
 }) => {
-  await installProposalFixtures(page, { viewer: owner, stage: "failed" });
+  await installProposalFixtures(page, { viewer: owner, stage: "pool" });
+  const history = page.waitForRequest(
+    `**/api/proposals/${proposalId}/timeline?snapshotStage=pool`,
+  );
   await page.goto(`/app/proposals/${proposalId}/pp?snapshotStage=pool`);
-  await expect(page.getByText("Pool voting has ended.")).toBeVisible();
+  await history;
+  await expect(
+    page.getByText("No recorded result is available for this vote."),
+  ).toBeVisible();
+  await expect(page.getByText("Pool voting has ended.")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: /Upvote|Downvote|Return to drafts/ }),
   ).toHaveCount(0);
@@ -1984,9 +2078,11 @@ test("a timeline vote snapshot displays the recorded milestone without a live ba
       metrics: [{ label: "Yes votes", value: String(milestoneIndex + 2) }],
     },
   }));
-  await page.route(`**/api/proposals/${proposalId}/timeline`, (route) =>
-    route.fulfill({ json: { items } }),
-  );
+  const queries = new Set<string>();
+  await page.route(`**/api/proposals/${proposalId}/timeline*`, (route) => {
+    queries.add(new URL(route.request().url()).search);
+    return route.fulfill({ json: { items } });
+  });
   await page.reload();
   await expect(page.getByRole("button", { name: "Vote no" })).toBeEnabled();
   await page.getByRole("link", { name: "Open vote snapshot" }).last().click();
@@ -1997,4 +2093,18 @@ test("a timeline vote snapshot displays the recorded milestone without a live ba
   await page.goto(`/app/proposals/${proposalId}/chamber?snapshotStage=vote`);
   await expect(page.getByText("Recorded decision M0")).toBeVisible();
   await expect(page.getByRole("button", { name: "Vote no" })).toHaveCount(0);
+  await page.goto(
+    `/app/proposals/${proposalId}/chamber?snapshotStage=vote&snapshotId=unknown`,
+  );
+  await expect(
+    page.getByText("No recorded result is available for this vote."),
+  ).toBeVisible();
+  await expect(page.getByText(/Recorded decision M/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Vote no" })).toHaveCount(0);
+  expect([...queries]).toEqual([
+    "",
+    "?snapshotId=history+1",
+    "?snapshotStage=vote",
+    "?snapshotId=unknown",
+  ]);
 });

@@ -862,7 +862,7 @@ const Chamber: React.FC = () => {
                       ];
                       if (typeof proposal.activeGovernors === "number") {
                         metaTiles.push({
-                          label: "Active governors",
+                          label: "Proposal quorum basis",
                           value: proposal.activeGovernors.toLocaleString(),
                         });
                       }

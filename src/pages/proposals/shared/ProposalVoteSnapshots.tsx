@@ -40,7 +40,7 @@ export function ProposalPoolSnapshot({
         <span className="text-muted">·</span>
         <span className="text-destructive">{downvotes} downvotes</span>
       </Surface>
-      <ProposalPoolAttentionStats stats={stats} upvotes={upvotes} />
+      <ProposalPoolAttentionStats stats={stats} pool={pool} />
       {hasLeftPool(pool) ? (
         <p className="text-center text-sm text-muted">Pool voting has ended.</p>
       ) : secondsLeft === 0 ? (

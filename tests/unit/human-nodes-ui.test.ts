@@ -98,10 +98,10 @@ test("governor and active-governor labels preserve distinct semantics", () => {
       humanNode: true,
     }),
   ).toEqual({
-    governor: { label: "Governor", value: "Active", active: true },
+    governor: { label: "Governor", value: "Member", active: true },
     activeGovernor: {
       label: "Active governor",
-      value: "Not active",
+      value: "Inactive",
       active: false,
     },
     humanNode: { label: "Human node", value: "Active", active: true },

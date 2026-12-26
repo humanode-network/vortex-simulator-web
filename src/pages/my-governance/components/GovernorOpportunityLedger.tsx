@@ -14,6 +14,7 @@ import type {
   GovernorOpportunityStateDto,
 } from "@/types/api";
 import { GovernorOpportunityRecord } from "./GovernorOpportunityRecord";
+import { GovernanceDetails } from "./GovernanceDetails";
 
 type GovernorOpportunityLedgerProps = {
   accounting: GovernorOpportunityAccountingDto;
@@ -37,18 +38,8 @@ export function GovernorOpportunityLedger({
   const hasMore = loaded < accounting.page.total;
 
   return (
-    <details className="group">
-      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2 text-sm text-text marker:content-none hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none">
-        <span>Review opportunity history</span>
-        <span className="text-xs font-medium text-muted group-open:hidden">
-          {accounting.page.total} records
-        </span>
-        <span className="hidden text-xs font-medium text-muted group-open:inline">
-          Close
-        </span>
-      </summary>
-
-      <div className="mt-3 space-y-3">
+    <GovernanceDetails label="Current era voting history">
+      <div className="space-y-3">
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-medium text-muted">
             Stage
@@ -134,6 +125,6 @@ export function GovernorOpportunityLedger({
           ) : null}
         </div>
       </div>
-    </details>
+    </GovernanceDetails>
   );
 }

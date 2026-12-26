@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { apiProposalTimeline } from "@/lib/apiClient";
+import {
+  apiProposalTimeline,
+  type ProposalTimelineQuery,
+} from "@/lib/apiClient";
 import type { ProposalTimelineItemDto } from "@/types/api";
 
 type UseProposalPageDataOptions<TPage> = {
@@ -51,7 +54,7 @@ export function useProposalPageData<TPage>({
       ? timelineRevision(page)
       : null
     : "";
-  const currentHistory = useProposalTimeline(id, revision);
+  const currentHistory = useProposalTimeline(id, { revision });
   return {
     loadError,
     page,
@@ -62,25 +65,34 @@ export function useProposalPageData<TPage>({
   };
 }
 
-export function useProposalTimeline(id?: string, revision: string | null = "") {
+export function useProposalTimeline(
+  id: string | undefined,
+  {
+    revision = "",
+    snapshotId = null,
+    snapshotStage = null,
+  }: ProposalTimelineQuery & { revision?: string | null },
+) {
   const [history, setHistory] = useState<{
     id: string;
     revision: string;
+    snapshotId: string | null;
+    snapshotStage: string | null;
     items: ProposalTimelineItemDto[];
     error: string | null;
   } | null>(null);
   useEffect(() => {
     if (!id || revision === null) return;
     let active = true;
-    void apiProposalTimeline(id).then(
+    const request = { id, revision, snapshotId, snapshotStage };
+    void apiProposalTimeline(id, { snapshotId, snapshotStage }).then(
       ({ items }) => {
-        if (active) setHistory({ id, revision, items, error: null });
+        if (active) setHistory({ ...request, items, error: null });
       },
       (error) => {
         if (!active) return;
         setHistory({
-          id,
-          revision,
+          ...request,
           items: [],
           error: error?.message ?? "Failed to load timeline",
         });
@@ -89,6 +101,11 @@ export function useProposalTimeline(id?: string, revision: string | null = "") {
     return () => {
       active = false;
     };
-  }, [id, revision]);
-  return history?.id === id && history?.revision === revision ? history : null;
+  }, [id, revision, snapshotId, snapshotStage]);
+  return history?.id === id &&
+    history?.revision === revision &&
+    history?.snapshotId === snapshotId &&
+    history?.snapshotStage === snapshotStage
+    ? history
+    : null;
 }

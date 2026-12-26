@@ -950,13 +950,13 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
       "A period in which Governors earn Active status for the following era. The simulator defaults to 28 days.",
     long: [
       "The simulator assesses Governors on the era roster against separate Pool and Chamber targets at the end of each era.",
-      "My Governance shows your previous result and your current progress separately. Current progress can change as new stages qualify.",
-      "A stage belongs to the era in which it opened. A later vote can still affect the proposal after rollover, but earns no new participation credit.",
+      "In My Governance, expand the previous era’s result to see why you are Active or Inactive. The projection for next era assumes pending stages qualify and nothing else changes.",
+      "A stage can raise targets only in the era it opens. Your first eligible vote can earn credit in the era you cast it, even if voting opened earlier. Changing your vote earns no extra credit.",
     ],
     tags: ["era", "quorum", "activity", "governance"],
-    related: ["governor", "proof_of_governance_pog"],
+    related: ["governor", "governing_threshold", "proof_of_governance_pog"],
     examples: [
-      "The result at the end of era 8 determines Active status in era 9. Votes in qualifying stages opened in era 9 determine the result for era 10.",
+      "A Chamber vote opens in era 8 and meets the exposure requirement. If you first vote in era 9, you earn one Chamber credit in era 9. The era 8 result stays unchanged.",
     ],
     stages: ["global"],
     links: [
@@ -965,8 +965,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Vortex Simulator Phase 98",
-    updated: "2026-12-22",
+    source: "Vortex Simulator Phase 99",
+    updated: "2026-12-25",
   },
   {
     ref: 35,
@@ -1411,8 +1411,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     short:
       "Meet separate Pool and Chamber participation targets to earn or keep Active status for the next era.",
     long: [
-      "For each category, count the stages that qualified for you in their opening era. Divide by three and round up. Zero qualifying stages means zero required votes in that category.",
-      "Each qualifying stage can earn you one credit. Extra Chamber votes cannot cover a Pool shortfall, or vice versa.",
+      "For each category, count the stages that opened this era and gave you enough time to vote. Divide by three and round up. Zero qualifying stages means zero required votes in that category.",
+      "Your first eligible vote on an older stage can also count if it meets the exposure requirement. Each stage earns at most one credit. Extra Chamber votes cannot cover a Pool shortfall, or vice versa.",
       "For Governors on the era roster, meeting both targets by era close earns Active status next era. Missing either leaves you inactive. You can still vote when eligible and qualify again.",
     ],
     tags: ["threshold", "quorum", "activity", "governor"],
@@ -1433,8 +1433,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Vortex Simulator Phase 98",
-    updated: "2026-12-22",
+    source: "Vortex Simulator Phase 99",
+    updated: "2026-12-25",
   },
   {
     ref: 51,
@@ -1478,6 +1478,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     short:
       "You have met both current targets exactly, including when both targets are zero.",
     long: [
+      "My Governance shows “On track to retain” for Active Governors and “On track to regain” for inactive Governors. A first assessment uses “On track to qualify”. When both targets are zero, it shows “No requirements yet”.",
       "Your progress can change as more stages qualify. Meeting both targets at era close earns Active status for the next era.",
     ],
     tags: ["status", "governance", "threshold", "governor", "activity"],
@@ -1500,8 +1501,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Vortex Simulator Phase 98",
-    updated: "2026-12-22",
+    source: "Vortex Simulator Phase 99",
+    updated: "2026-12-25",
   },
   {
     ref: 53,
@@ -1545,6 +1546,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     short:
       "You have completed at least 55% but less than 75% of the current requirements.",
     long: [
+      "My Governance shows “At risk” for Active Governors and “Unlikely to qualify” for other Governors in this band. These labels describe current progress. You can still meet the targets before era close.",
       "Progress counts credits up to each category’s target. Check which category is short in My Governance.",
       "If either target remains unmet at era close, you will be inactive next era.",
     ],
@@ -1568,8 +1570,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Vortex Simulator Phase 98",
-    updated: "2026-12-22",
+    source: "Vortex Simulator Phase 99",
+    updated: "2026-12-25",
   },
   {
     ref: 55,
@@ -1578,6 +1580,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     category: "governance",
     short: "You have completed less than 55% of the current requirements.",
     long: [
+      "My Governance shows “Losing status” for Active Governors and “Missing qualification” for other Governors in this band.",
       "This label describes progress in the current era. Your Active status for this era comes from the previous assessment.",
       "Each category contributes only up to its target. Meet both by era close to earn Active status for the next era.",
     ],
@@ -1601,8 +1604,8 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "https://gitbook.humanode.io/vortex-1.0",
       },
     ],
-    source: "Vortex Simulator Phase 98",
-    updated: "2026-12-22",
+    source: "Vortex Simulator Phase 99",
+    updated: "2026-12-25",
   },
   {
     ref: 56,
@@ -1829,11 +1832,12 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
     name: "Governor opportunity exposure",
     category: "governance",
     short:
-      "The time a stage must be open to you in its opening era to count toward Active status. The default is 24 hours.",
+      "The time a stage must be open to you before it can count toward Active status. The default is 24 hours.",
     long: [
-      "Exposure starts when the stage opens. Pool grace starts when both proposal thresholds are met. These clocks can overlap.",
-      "You can vote early. That vote earns credit if the stage reaches the required exposure before it closes or the era ends. Changing the ballot adds no extra credit.",
-      "If you cannot legally vote on a stage, it creates no requirement for you. A stage withdrawn before the exposure requirement is met gives neither credit nor a missed vote.",
+      "Exposure starts when the stage opens. Only time when you can vote counts. Pool grace starts when both proposal thresholds are met. These clocks can overlap.",
+      "You can vote early. To earn credit, the stage must reach the required exposure by the end of voting or the era you first voted in, whichever comes first. If it closes too soon, you get neither credit nor a missed vote.",
+      "Exposure continues across eras while voting stays open. Only stages that reach the required exposure in their opening era can raise your target.",
+      "If the simulator recovers an open Pool’s missing voter list, exposure starts at recovery. An eligible existing vote can earn credit without another click.",
     ],
     tags: [
       "governor",
@@ -1858,7 +1862,7 @@ export const vortexopediaTerms: VortexopediaTerm[] = [
         url: "/app/my-governance",
       },
     ],
-    source: "Vortex Simulator Phase 98",
-    updated: "2026-12-22",
+    source: "Vortex Simulator Phase 99",
+    updated: "2026-12-25",
   },
 ];

@@ -24,6 +24,7 @@ import {
 import { ProposalDeliberation } from "./ProposalDeliberation";
 import { ProposalPageLoadingState } from "./shared/ProposalPageLoadingState";
 import { ProposalTimelineSection } from "./shared/ProposalTimelineSection";
+import { VoteHistory } from "./shared/VoteHistory";
 import { useProposalPageData } from "./hooks/useProposalPageData";
 import { ProposalPageShell } from "./shared/ProposalPageShell";
 import { ProposalPoolRulesModal } from "./pool/ProposalPoolRulesModal";
@@ -47,9 +48,12 @@ const lateVoteMessage = "The grace period ended before your vote was recorded.";
 
 const ProposalPP: React.FC = () => {
   const { id } = useParams();
+  const [params] = useSearchParams();
   const { address } = useAuth();
   // Keep the rejection visible when a session change remounts the ballot.
   const [rejectedFor, setRejectedFor] = useState<string | null>(null);
+  if (id && (params.has("snapshotStage") || params.has("snapshotId")))
+    return <VoteHistory id={id} params={params} />;
   return (
     <PoolPage
       key={`${id}:${address}`}
@@ -69,8 +73,6 @@ function PoolPage({
   walletChanged: boolean;
   onWalletChangeRejected: (proposalId: string | null) => void;
 }) {
-  const [params] = useSearchParams();
-  const snapshot = params.get("snapshotStage") === "pool";
   const [voteError, setVoteError] = useState<string | null>(null);
   const [voteSubmitting, setVoteSubmitting] = useState(false);
   const [rulesChecked, setRulesChecked] = useState(false);
@@ -98,7 +100,7 @@ function PoolPage({
   const transitionNotice = useProposalTransitionNotice();
   const secondsLeft = usePoolGraceSecondsLeft(proposal);
   const awaitingTally = secondsLeft === 0;
-  const readOnly = snapshot || Boolean(proposal && hasLeftPool(proposal));
+  const readOnly = Boolean(proposal && hasLeftPool(proposal));
   const alreadyRecorded =
     pendingDirection !== null && proposal?.viewerVote === pendingDirection;
   const showRules =
@@ -107,7 +109,7 @@ function PoolPage({
     !awaitingTally &&
     !readOnly;
   usePoolRefresh({
-    id: proposal && !snapshot && !voteSubmitting ? id : undefined,
+    id: proposal && !voteSubmitting ? id : undefined,
     initialPage: proposal,
     setProposal,
     syncStage: syncProposalStage,
@@ -293,10 +295,7 @@ function PoolPage({
 
         <section className="space-y-3">
           <SectionHeader>Quorum of attention</SectionHeader>
-          <ProposalPoolAttentionStats
-            stats={stats}
-            upvotes={proposal.upvotes}
-          />
+          <ProposalPoolAttentionStats stats={stats} pool={proposal} />
         </section>
       </div>
 

@@ -216,6 +216,7 @@ const HintSurface: React.FC<HintSurfaceProps> = ({
 
 type HintProps = {
   termId: string;
+  title?: string;
   children: React.ReactNode;
   dwellMs?: number;
   interactiveTrigger?: boolean;
@@ -385,6 +386,7 @@ export const ReferenceHint: React.FC<ReferenceHintProps> = ({
  */
 export const Hint: React.FC<HintProps> = ({
   termId,
+  title,
   dwellMs = 2200,
   children,
   interactiveTrigger,
@@ -403,7 +405,7 @@ export const Hint: React.FC<HintProps> = ({
       href={`/app/vortexopedia?term=${term.id}`}
       interactiveTrigger={interactiveTrigger}
       noUnderline={noUnderline}
-      title={term.name}
+      title={title ?? term.name}
     >
       {children}
     </ReferenceHint>
@@ -412,6 +414,7 @@ export const Hint: React.FC<HintProps> = ({
 
 type HintLabelProps = {
   termId: string;
+  title?: string;
   prefix?: string;
   termText?: string;
   children?: React.ReactNode;
@@ -426,6 +429,7 @@ type HintLabelProps = {
  */
 export const HintLabel: React.FC<HintLabelProps> = ({
   termId,
+  title,
   prefix,
   termText,
   children,
@@ -436,7 +440,12 @@ export const HintLabel: React.FC<HintLabelProps> = ({
 }) => {
   const content = children ?? termText ?? "";
   return (
-    <Hint termId={termId} interactiveTrigger={interactiveTrigger} noUnderline>
+    <Hint
+      termId={termId}
+      title={title}
+      interactiveTrigger={interactiveTrigger}
+      noUnderline
+    >
       <span
         className={cn(
           "inline-flex items-center space-x-1 align-baseline text-inherit",

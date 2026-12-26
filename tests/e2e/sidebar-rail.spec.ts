@@ -105,7 +105,7 @@ test("identity polling keeps verified values and does not overlap requests", asy
   await page.locator(".sidebar__brandLink").hover();
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Active", "Active", "Not active"]);
+    .toEqual(["Active", "Member", "Inactive"]);
   // The Urgent badge reads only the ledger. Only the identity poll fetches a profile.
   await expect.poll(() => requests).toBe(1);
   await page.clock.fastForward(60_000);
@@ -114,11 +114,11 @@ test("identity polling keeps verified values and does not overlap requests", asy
   expect(requests).toBe(2);
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Active", "Active", "Not active"]);
+    .toEqual(["Active", "Member", "Inactive"]);
   release();
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Active", "Active", "Active"]);
+    .toEqual(["Active", "Member", "Active"]);
   await page.clock.fastForward(60_000);
   await expect.poll(() => requests).toBe(3);
   releaseViewer();
@@ -181,7 +181,7 @@ test("urgent refresh coalesces focus events and timer ticks while a request is p
   // Let the initial viewer and feed requests finish before requesting a refresh.
   await expect(page.locator(".sidebar__identityRow").last()).toHaveAttribute(
     "title",
-    "Active governor: Not active",
+    "Active governor: Inactive",
   );
   await page.clock.fastForward(60_000);
   await expect.poll(() => requests).toBe(2);
@@ -238,7 +238,7 @@ test("account details open only on activation and dismiss predictably", async ({
   await expect(dialog).toHaveCount(0);
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Active", "Active", "Not active"]);
+    .toEqual(["Active", "Member", "Inactive"]);
   await expect(page.getByRole("definition").last()).toBeVisible();
   const positionsBefore = await page
     .locator(".sidebar__nav .sidebar__medallion")
@@ -262,7 +262,7 @@ test("account details open only on activation and dismiss predictably", async ({
   await expect(dialog).toBeFocused();
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Active", "Active", "Not active"]);
+    .toEqual(["Active", "Member", "Inactive"]);
   await dialog.getByRole("button", { name: "Copy address" }).click();
   await expect(
     dialog.getByRole("button", { name: "Copied", exact: true }),
@@ -392,19 +392,19 @@ test("unavailable and unverified identity values never masquerade as inactive", 
   await page.getByRole("button", { name: "Check again" }).click();
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Active", "Active", "Not active"]);
+    .toEqual(["Active", "Member", "Inactive"]);
 
   state.verificationUnavailable = true;
   await page.reload();
   await accountTrigger(page).click();
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Unavailable", "Active", "Not active"]);
+    .toEqual(["Unavailable", "Member", "Inactive"]);
   state.verificationUnavailable = false;
   await page.getByRole("button", { name: "Check again" }).click();
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Active", "Active", "Not active"]);
+    .toEqual(["Active", "Member", "Inactive"]);
 });
 
 test("direct connection prevents duplicate requests and preserves a checking state", async ({
@@ -475,7 +475,7 @@ test("direct connection prevents duplicate requests and preserves a checking sta
   releaseIdentity();
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Active", "Active", "Not active"]);
+    .toEqual(["Active", "Member", "Inactive"]);
   expect(
     await accountTrigger(page).locator(".sidebar__medallion").boundingBox(),
   ).toEqual(circleBefore);
@@ -493,7 +493,7 @@ test("mobile account details fit the viewport and profile navigation closes the 
   const dialog = page.getByRole("dialog", { name: "Wallet", exact: true });
   await expect
     .poll(() => identityValues(page))
-    .toEqual(["Active", "Active", "Not active"]);
+    .toEqual(["Active", "Member", "Inactive"]);
   const box = (await dialog.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(16);
   expect(box.x + box.width).toBeLessThanOrEqual(374);
@@ -756,7 +756,7 @@ for (const [width, height] of [
     else await page.locator(".sidebar__brandLink").hover();
     await expect
       .poll(() => identityValues(page))
-      .toEqual(["Active", "Active", "Not active"]);
+      .toEqual(["Active", "Member", "Inactive"]);
     const nav = page.getByRole("navigation", { name: "Primary" });
     const settings = nav.getByRole("link", { name: "Settings", exact: true });
     for (const theme of ["light", "sky", "night", "fire"]) {

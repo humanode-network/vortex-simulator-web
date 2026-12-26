@@ -108,7 +108,8 @@ export function SidebarNavigation({
       {urgent ? (
         <span id="sidebar-urgent-count" className="sr-only" role="status">
           {urgent.count}
-          {urgent.hasMore ? " or more" : ""} urgent feed items available
+          {urgent.hasMore ? " or more" : ""} urgent feed{" "}
+          {urgent.count === 1 && !urgent.hasMore ? "item" : "items"} available
         </span>
       ) : null}
     </>

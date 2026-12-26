@@ -1,25 +1,26 @@
-import {
-  GlassyMetricTile,
-  GlassySection,
-  GlassyTile,
-} from "@/components/GlassySection";
+import { GlassySection, GlassyStatusChip } from "@/components/GlassySection";
 import { HintLabel } from "@/components/Hint";
 import { formatDateTime } from "@/lib/dateTime";
 import {
+  forecastGovernorTarget,
   formatExposurePeriod,
   GOVERNOR_OPPORTUNITY_STAGES,
+  governorVoteNeed,
+  governorAssessment,
 } from "@/lib/governorOpportunityUi";
 import { governingStatusForCategories } from "@/lib/myGovernanceUi";
 import type {
   GetMyGovernanceResponse,
   GovernorOpportunityStageDto,
   GovernorOpportunityStateDto,
+  GovernorOpportunitySummaryDto,
 } from "@/types/api";
+import { GovernanceDetails } from "./GovernanceDetails";
 import { GovernorOpportunityLedger } from "./GovernorOpportunityLedger";
-import { ActiveGovernorResult } from "./ActiveGovernorResult";
-import { GovernorOpportunitySummaryTile } from "./GovernorOpportunitySummaryTile";
+import { PreviousEraResult } from "./PreviousEraResult";
 
 type MyGovernanceThresholdCardProps = {
+  activeEras?: number;
   eraActivity: GetMyGovernanceResponse["eraActivity"] | undefined;
   eraEndsAt?: string;
   rollup: GetMyGovernanceResponse["rollup"];
@@ -34,132 +35,212 @@ type MyGovernanceThresholdCardProps = {
   onLoadMoreOpportunities: () => void;
 };
 
-function formatEraActionLabel(label: string): string {
-  return `${label.replace(/\s+this era$/i, "").trim()} this era`;
+function voteCount(count: number) {
+  return `${count} ${count === 1 ? "vote" : "votes"}`;
+}
+
+function qualificationText(summary: GovernorOpportunitySummaryDto) {
+  const { required, completed, pendingCreditAt } = summary;
+  const forecast = forecastGovernorTarget(summary);
+  const { recorded, remaining } = forecast;
+  const pending = recorded ? `${voteCount(recorded)} pending credit` : null;
+  const { needed, condition } = remaining ? governorVoteNeed(forecast) : {};
+  if (required)
+    return {
+      value: `${completed} / ${required}`,
+      detail: needed ?? pending ?? "Target met",
+      condition,
+    };
+  if (completed)
+    return {
+      value: `${voteCount(completed)} credited`,
+      detail: needed ?? pending ?? "No target",
+      condition,
+    };
+  if (pending)
+    return {
+      value: pending,
+      detail:
+        needed ??
+        (pendingCreditAt
+          ? `${recorded > 1 ? "Next credit" : "Counts"} ${formatDateTime(pendingCreditAt)}`
+          : null),
+      condition,
+    };
+  return { value: needed ?? "No requirement yet", detail: null, condition };
+}
+
+function QualificationRow({
+  label,
+  summary,
+}: {
+  label: string;
+  summary: GovernorOpportunitySummaryDto;
+}) {
+  const { value, detail, condition } = qualificationText(summary);
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-3 text-sm text-text">
+      <dt className="shrink-0 font-medium">{label}</dt>
+      <dd className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-3 gap-y-1 text-right">
+        <span className="font-medium tabular-nums">{value}</span>
+        {detail && <span className="text-xs text-muted">{detail}</span>}
+        {condition && <span className="text-xs text-muted">{condition}</span>}
+      </dd>
+    </div>
+  );
 }
 
 export function MyGovernanceThresholdCard({
+  activeEras,
   eraActivity,
   eraEndsAt,
   onFilterOpportunities,
   onLoadMoreOpportunities,
-  opportunityAccounting,
+  opportunityAccounting: accounting,
   opportunityError,
   opportunityLoading,
   rollup,
   timeLeftValue,
 }: MyGovernanceThresholdCardProps) {
-  const categories = opportunityAccounting
-    ? GOVERNOR_OPPORTUNITY_STAGES.map((stage) => ({
-        label: stage.requirementLabel,
-        summary: opportunityAccounting[stage.summaryKey],
-      }))
-    : (eraActivity?.actions ?? []).map((action) => ({
-        label: formatEraActionLabel(action.label),
-        summary: {
-          raw: action.required,
-          accountable: action.required,
-          completed: action.done,
-          required: action.required,
-        },
-      }));
-
-  const outsideRoster = opportunityAccounting?.onEraRoster === false;
-  const bootstrap = opportunityAccounting?.bootstrapExempt === true;
-  const status =
-    outsideRoster || bootstrap
-      ? null
-      : governingStatusForCategories(categories.map(({ summary }) => summary));
-
+  const assessment = governorAssessment(accounting);
+  const outsideRoster = assessment === "outside";
+  const bootstrap = assessment === "bootstrap";
+  const categories =
+    accounting && assessment === "assessed"
+      ? GOVERNOR_OPPORTUNITY_STAGES.map(({ label, summaryKey }) => ({
+          label,
+          summary: accounting[summaryKey],
+        }))
+      : [];
+  const assessed = categories.length > 0;
+  const status = assessed
+    ? governingStatusForCategories(
+        categories.map(({ summary }) => summary),
+        rollup?.isActiveNextEra,
+        activeEras,
+      )
+    : null;
+  const projectedActive = categories.every(
+    ({ summary }) => forecastGovernorTarget(summary).remaining === 0,
+  );
+  const active = bootstrap || rollup?.isActiveNextEra;
   return (
     <GlassySection
       title={
         <HintLabel termId="governing_threshold">Governing threshold</HintLabel>
       }
     >
-      <div className="space-y-4">
-        <GlassyTile className="px-4 py-3 text-sm text-muted">
-          {outsideRoster
-            ? "Only Governors on the opening roster are assessed this era. You can still vote on proposals where you are eligible."
-            : bootstrap
-              ? "Governors on the era 0 opening roster retain Active status next era. Voting targets are shown for reference."
-              : "To earn Active status next era, meet both targets by era close. Each requires one third of the counted stages, rounded up separately. Stages only count if they reach their exposure period in the era they opened."}
-        </GlassyTile>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <GlassyMetricTile
-            label={<HintLabel termId="governing_era">Era</HintLabel>}
-            value={eraActivity?.era ?? "—"}
-          />
-          <GlassyMetricTile
-            label="Time left"
-            value={
-              <>
-                <span>{timeLeftValue}</span>
-                {eraEndsAt && (
-                  <time
-                    className="block text-xs font-normal text-muted"
-                    dateTime={eraEndsAt}
-                  >
-                    Ends {formatDateTime(eraEndsAt)}
-                  </time>
-                )}
-              </>
-            }
-          />
-          <GlassyMetricTile
-            label={
-              <HintLabel termId="governor_opportunity_exposure">
-                Exposure period
-              </HintLabel>
-            }
-            value={
-              opportunityAccounting
-                ? formatExposurePeriod(opportunityAccounting.exposureSeconds)
-                : "—"
-            }
-          />
-          <GlassyMetricTile
-            label="Progress this era"
-            value={
-              status ? (
-                <HintLabel termId={status.termId}>{status.label}</HintLabel>
-              ) : outsideRoster ? (
-                "No assessment"
-              ) : bootstrap ? (
-                "Bootstrap exemption"
-              ) : (
-                "—"
-              )
-            }
-          />
-        </div>
-        {!outsideRoster && categories.length > 0 ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {categories.map(({ label, summary }) => (
-              <GovernorOpportunitySummaryTile
-                key={label}
-                label={label}
-                summary={summary}
-                bootstrap={bootstrap}
-              />
-            ))}
+      <div>
+        <div className="grid grid-cols-2 items-start gap-3 pb-4 text-center text-sm text-text sm:grid-cols-3">
+          <div className="grid justify-items-center gap-2">
+            <span className="font-medium text-muted">
+              Era {eraActivity?.era ?? "—"}
+            </span>
+            <GlassyStatusChip tone={active ? "ok" : "neutral"}>
+              {active
+                ? "Active"
+                : active === false
+                  ? "Inactive"
+                  : "Not assessed"}
+            </GlassyStatusChip>
           </div>
-        ) : null}
-        {opportunityAccounting ? (
-          <>
-            <ActiveGovernorResult
-              reason={opportunityAccounting.activeGovernorReason}
-              rollup={rollup}
-            />
-            <GovernorOpportunityLedger
-              accounting={opportunityAccounting}
-              error={opportunityError}
-              loading={opportunityLoading}
-              onFilter={onFilterOpportunities}
-              onLoadMore={onLoadMoreOpportunities}
-            />
-          </>
-        ) : null}
+          <div className="order-last col-span-2 flex flex-wrap items-baseline justify-center gap-x-2 gap-y-1 tabular-nums sm:order-none sm:col-span-1 sm:grid">
+            <span className="text-muted">Time left</span>
+            <span className="font-medium">{timeLeftValue}</span>
+            {eraEndsAt && (
+              <time className="text-xs text-muted" dateTime={eraEndsAt}>
+                Ends {formatDateTime(eraEndsAt)}
+              </time>
+            )}
+          </div>
+          {assessed ? (
+            <section
+              aria-label="Projected status next era"
+              className="grid justify-items-center gap-2"
+            >
+              <span className="font-medium text-muted">
+                Next era · projected
+              </span>
+              <GlassyStatusChip tone={projectedActive ? "ok" : "warn"}>
+                {projectedActive ? "Active" : "Inactive"}
+              </GlassyStatusChip>
+            </section>
+          ) : (
+            <div className="grid justify-items-center gap-2">
+              <span className="text-muted">Qualification</span>
+              <span>
+                {outsideRoster
+                  ? "No assessment"
+                  : bootstrap
+                    ? "Bootstrap exemption"
+                    : accounting
+                      ? "Roster unavailable"
+                      : "Unavailable"}
+              </span>
+            </div>
+          )}
+        </div>
+        {assessed && (
+          <dl className="divide-y divide-border/60 border-t border-border/70">
+            {categories.map(({ label, summary }) => (
+              <QualificationRow key={label} label={label} summary={summary} />
+            ))}
+          </dl>
+        )}
+        {(outsideRoster || bootstrap) && (
+          <p className="pb-3 text-sm text-muted">
+            {outsideRoster
+              ? "Only Governors on the opening roster are assessed. You can still vote when eligible."
+              : "Voting is optional during era 0. You retain Active status next era."}
+          </p>
+        )}
+        {accounting && (
+          <GovernorOpportunityLedger
+            accounting={accounting}
+            error={opportunityError}
+            loading={opportunityLoading}
+            onFilter={onFilterOpportunities}
+            onLoadMore={onLoadMoreOpportunities}
+          />
+        )}
+        <PreviousEraResult rollup={rollup} />
+        <GovernanceDetails label="How qualification works">
+          <div className="space-y-2 text-sm text-muted">
+            {status && (
+              <p>
+                Progress on counted votes ·{" "}
+                <HintLabel termId={status.termId} title={status.label}>
+                  {status.label}
+                </HintLabel>
+              </p>
+            )}
+            <p>
+              Vote on one third of the qualifying stages in each category,
+              rounded up. Extra Pool votes cannot cover a Chamber shortfall, or
+              vice versa.
+            </p>
+            {accounting && (
+              <p>
+                Each stage must give you enough time to vote. The default{" "}
+                <HintLabel termId="governor_opportunity_exposure">
+                  exposure period
+                </HintLabel>{" "}
+                is {formatExposurePeriod(accounting.exposureSeconds)}. Your
+                voting history shows each stage’s timing.
+              </p>
+            )}
+            <p>
+              Only stages opened this era set your targets. Your first eligible
+              vote on a stage opened earlier can earn credit this era. Changing
+              a vote earns no extra credit.
+            </p>
+            <p>
+              The projection assumes pending stages qualify and nothing else
+              changes before the era ends. Your current status stays fixed until
+              then.
+            </p>
+          </div>
+        </GovernanceDetails>
       </div>
     </GlassySection>
   );

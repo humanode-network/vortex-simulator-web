@@ -72,12 +72,14 @@ export function ProfileHero({
               </div>
             ) : null}
           </div>
-          <GovernanceStatusPills
-            governor={profile?.governor ?? false}
-            activeGovernor={profile?.governorActive ?? false}
-            activeGovernorReason={profile?.activeGovernorReason}
-            humanNode={profile?.humanNodeActive ?? false}
-          />
+          {profile && (
+            <GovernanceStatusPills
+              governor={profile.governor}
+              activeGovernor={profile.governorActive}
+              activeGovernorReason={profile.activeGovernorReason}
+              humanNode={profile.humanNodeActive}
+            />
+          )}
         </div>
       </Surface>
 

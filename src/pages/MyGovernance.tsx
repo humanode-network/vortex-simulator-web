@@ -210,6 +210,7 @@ function GovernanceForWallet({
         </p>
       ) : null}
       <MyGovernanceThresholdCard
+        activeEras={gov.tier?.metrics?.activeEras}
         eraActivity={eraActivity}
         eraEndsAt={clock?.nextEraAt}
         onFilterOpportunities={(stage, opportunityState) =>

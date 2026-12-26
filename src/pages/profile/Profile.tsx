@@ -36,6 +36,12 @@ type ProfileProps = {
 };
 
 const Profile: React.FC<ProfileProps> = ({ showHint = true }) => {
+  const { address } = useAuth();
+  // Discard the previous wallet's identity before rendering a new one.
+  return <WalletProfile key={address} showHint={showHint} />;
+};
+
+function WalletProfile({ showHint }: ProfileProps) {
   const auth = useAuth();
   const [copied, setCopied] = useState(false);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
@@ -235,6 +241,6 @@ const Profile: React.FC<ProfileProps> = ({ showHint = true }) => {
       </div>
     </div>
   );
-};
+}
 
 export default Profile;

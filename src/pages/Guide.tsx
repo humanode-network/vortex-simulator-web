@@ -359,17 +359,16 @@ const Guide: React.FC = () => {
               subtitle="A single stream of what’s happening across governance."
             >
               <p>
-                The Feed is the fastest way to understand the current “shape” of
-                governance: active proposals, court cases, and threads.
+                Use the Feed to review proposals, court cases, and discussions.
               </p>
               <ul className="list-disc space-y-2 pl-5">
                 <li>
-                  Open an item to see the important stats for its type (pool /
-                  vote / formation / court / thread).
+                  Urgent groups ballots by the target they can help you meet. If
+                  you need one Pool vote and see two choices, pick either
+                  proposal. Each group adds one item to the badge.
                 </li>
                 <li>
-                  Use it as your “home radar”: what needs attention, what’s
-                  live, what’s ending soon.
+                  Expand a proposal to see the tally and the voting window.
                 </li>
               </ul>
             </GuideSection>
@@ -471,17 +470,25 @@ const Guide: React.FC = () => {
               subtitle="Your tier, eligibility, and what you need to do next."
             >
               <p>
-                This page is your personal governance dashboard: your current
-                status, progress, and what actions unlock proposition rights.
+                Your previous assessment sets your current Active status. The
+                projection for next era assumes pending stages stay open long
+                enough to count and nothing else changes.
               </p>
               <ul className="list-disc space-y-2 pl-5">
                 <li>
-                  The status label is explained via hints so you understand what
-                  “At risk” means and how to move to “Stable” or “Ahead”.
+                  Open <strong>Current era voting history</strong> to see which
+                  votes count, which are pending and where you can still vote.
                 </li>
                 <li>
-                  “My chambers” shows the chambers you belong to (mirrors the
-                  chamber cards style).
+                  Expand the previous era’s result to see the Pool and Chamber
+                  targets, your credits and why you received your current
+                  status.
+                </li>
+                <li>
+                  Open <strong>How qualification works</strong> for the
+                  one-third rule and the exposure period. Your first eligible
+                  vote on a stage opened in an earlier era can earn credit this
+                  era without raising anyone’s target.
                 </li>
               </ul>
             </GuideSection>

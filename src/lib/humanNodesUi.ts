@@ -38,20 +38,20 @@ export type GovernanceIdentityState = {
 
 export function governanceIdentityStatuses(state: GovernanceIdentityState) {
   return {
+    humanNode: {
+      label: "Human node",
+      value: state.humanNode ? "Active" : "Inactive",
+      active: state.humanNode,
+    },
     governor: {
       label: "Governor",
-      value: state.governor ? "Active" : "Not active",
+      value: state.governor ? "Member" : "Non-member",
       active: state.governor,
     },
     activeGovernor: {
       label: "Active governor",
-      value: state.activeGovernor ? "Active" : "Not active",
+      value: state.activeGovernor ? "Active" : "Inactive",
       active: state.activeGovernor,
-    },
-    humanNode: {
-      label: "Human node",
-      value: state.humanNode ? "Active" : "Not active",
-      active: state.humanNode,
     },
   } as const;
 }
